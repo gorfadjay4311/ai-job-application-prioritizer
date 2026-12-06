@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "slug": "senior-python-engineer-abc123",
+      "title": "Senior Python Engineer",
+      "company_name": "TechCorp GmbH",
+      "location": "Berlin, Germany",
+      "remote": true,
+      "country": "DE",
+      "description": "<p>We are looking for a <strong>Senior Python Engineer</strong> to join our team.</p><p>Requirements:</p><ul><li>5+ years Python experience</li><li>Django/FastAPI</li><li>PostgreSQL</li></ul>",
+      "url": "https://www.arbeitnow.com/job/senior-python-engineer-abc123",
+      "application_url": "https://www.arbeitnow.com/apply/senior-python-engineer-abc123",
+      "created_at": "2024-01-15T10:30:00Z",
+      "job_types": ["full_time"],
+      "salary": "€70,000 - €90,000"
+    },
+    {
+      "slug": "data-scientist-xyz789",
+      "title": "Data Scientist",
+      "company_name": "DataFlow Inc",
+      "location": "Munich, Germany",
+      "remote": false,
+      "country": "DE",
+      "description": "<p>Join our data science team!</p><p>Skills: Python, PyTorch, SQL, Statistics</p>",
+      "url": "https://www.arbeitnow.com/job/data-scientist-xyz789",
+      "application_url": "https://www.arbeitnow.com/apply/data-scientist-xyz789",
+      "created_at": "2024-01-16T14:00:00Z",
+      "job_types": ["full_time", "contract"],
+      "salary": ""
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+Resume,N@10 (TF-IDF),N@10 (Sem),N@10 (Fusion),P@12 (TF-IDF),P@12 (Sem),P@12 (Fusion)
+Software Developer,0.689,0.81,0.746,0.333,0.5,0.417
+ML / Data Scientist,0.48,0.703,0.73,0.333,0.417,0.333
+Data Analyst,0.609,0.654,0.719,0.25,0.167,0.333
+Frontend Developer,0.811,0.712,0.671,0.167,0.167,0.167
+Embedded Systems,0.644,0.823,0.848,0.333,0.417,0.417

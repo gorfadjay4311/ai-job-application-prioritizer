@@ -1,0 +1,37 @@
+{
+  "jobs": [
+    {
+      "id": "12345",
+      "title": "Senior Python Developer",
+      "company_name": "TechStart Inc",
+      "candidate_required_location": "USA",
+      "description": "<p>We are looking for a <strong>Senior Python Developer</strong> to join our team.</p><p>Requirements:</p><ul><li>5+ years Python experience</li><li>Django/FastAPI</li><li>PostgreSQL</li></ul>",
+      "url": "https://remotive.com/jobs/12345",
+      "publication_date": "2024-01-15T10:30:00Z",
+      "job_type": "full_time",
+      "salary": "$100,000 - $150,000"
+    },
+    {
+      "id": "67890",
+      "title": "Junior Frontend Developer",
+      "company_name": "WebCo",
+      "candidate_required_location": "Europe",
+      "description": "<p>Join our team as a <strong>Junior Frontend Developer</strong>!</p><p>Skills: React, JavaScript, CSS</p>",
+      "url": "https://remotive.com/jobs/67890",
+      "publication_date": "2024-01-16T14:00:00Z",
+      "job_type": "full_time",
+      "salary": "$50,000 - $70,000"
+    },
+    {
+      "id": "11111",
+      "title": "DevOps Engineer",
+      "company_name": "CloudSystems",
+      "candidate_required_location": "Worldwide",
+      "description": "<p>Looking for a DevOps Engineer with AWS and Kubernetes experience.</p>",
+      "url": "https://remotive.com/jobs/11111",
+      "publication_date": "2024-01-17T09:00:00Z",
+      "job_type": "contract",
+      "salary": ""
+    }
+  ]
+}
