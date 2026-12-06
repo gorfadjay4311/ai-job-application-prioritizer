@@ -99,3 +99,18 @@ Ranked Results Display (Streamlit)
 6. Preparation recommendations
 7. Application tracking database
 8. Outcome feedback and personalization
+
+## Evaluation Results (Eval-v1)
+*Note: Evaluated on 5 resumes x 10 job descriptions (Author-only labels).*
+
+| Metric | Semantic (Chunked) | Coverage (Extracted) | Random Baseline | Target (Min) |
+| :--- | :--- | :--- | :--- | :--- |
+| **NDCG@3** | **0.873** | **0.967** | 0.401 | >= 0.75 |
+| **Top-1 Hit Rate** | **0.80** | **1.00** | N/A | >= 0.60 |
+| **Spearman (vs label)** | **0.699** | **0.882** | N/A | N/A |
+
+**Key Finding:** Semantic ranking captured context, while coverage captured exact skill matches. Qualitative analysis revealed that semantic similarity alone gave high scores to roles where candidates lacked core required skills (e.g., matching a Python resume to an Embedded role because of textual similarity, but flagging C/C++ as missing). 
+
+## Privacy & Limitations
+- **Privacy:** Text is processed in memory for this session and not stored by this app.
+- **Limitations:** The skill ontology covers ~100 technical skills. Out-of-scope: non-technical roles, non-English text, ATS formatting checks, and resume rewriting. This tool does not make hiring decisions; it ranks jobs for the candidate.
