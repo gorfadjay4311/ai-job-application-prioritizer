@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 
-from matching.embeddings import embed_text, embed_texts, get_embedding_dimension
+from matching.embeddings import embed_text, embed_texts, get_sentence_embedding_dimension
 from matching.similarity import compute_cosine_similarity, rank_jobs, format_score
 
 
@@ -29,7 +29,7 @@ class TestEmbeddings:
         assert len(embedding) > 0
         assert all(isinstance(x, float) for x in embedding)
         # Should be 384 dimensions for all-MiniLM-L6-v2
-        assert len(embedding) == get_embedding_dimension()
+        assert len(embedding) == get_sentence_embedding_dimension()
 
     def test_embed_empty_string_raises(self) -> None:
         """Test that empty string raises ValueError."""
@@ -54,7 +54,7 @@ class TestEmbeddings:
         assert len(embeddings) == len(texts)
         for emb in embeddings:
             assert isinstance(emb, list)
-            assert len(emb) == get_embedding_dimension()
+            assert len(emb) == get_sentence_embedding_dimension()
             assert all(isinstance(x, float) for x in emb)
 
     def test_embed_multiple_with_empty_raises(self) -> None:
@@ -72,14 +72,14 @@ class TestEmbeddings:
         emb2 = embed_text(text2)
 
         # Both should return valid embeddings
-        assert len(emb1) == get_embedding_dimension()
-        assert len(emb2) == get_embedding_dimension()
+        assert len(emb1) == get_sentence_embedding_dimension()
+        assert len(emb2) == get_sentence_embedding_dimension()
         # They should be different (different inputs)
         assert emb1 != emb2
 
     def test_embedding_dimension(self) -> None:
-        """Test that get_embedding_dimension returns correct value."""
-        dim = get_embedding_dimension()
+        """Test that get_sentence_embedding_dimension returns correct value."""
+        dim = get_sentence_embedding_dimension()
         assert dim == 384  # all-MiniLM-L6-v2 dimension
 
 

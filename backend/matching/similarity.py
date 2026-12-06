@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional
 
 import numpy as np
 
-from .embeddings import embed_text, embed_texts, get_embedding_dimension
+from .embeddings import embed_text, embed_texts, get_sentence_embedding_dimension
 
 
 def compute_cosine_similarity(

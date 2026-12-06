@@ -1,27 +1,34 @@
 """Streamlit UI for the AI Job Application Prioritization System.
 
-This is the BASELINE implementation showing ONLY semantic similarity matching.
-It does NOT yet implement skill extraction, skill-gap analysis, fit scoring,
-or application prioritization.
+This version combines two separate signals:
+- Semantic similarity (cosine similarity of all-MiniLM-L6-v2 embeddings)
+- Required-skill coverage (fraction of job's recognised skills present in resume)
+
+The skill matcher covers ~100 technical skills from data/skill_ontology.json.
+Scores are NOT fit percentages or hiring probabilities. Not for hiring decisions.
 """
 
 from __future__ import annotations
 
-import streamlit as st
-
-# Import from backend modules
+import csv
+import io
 import sys
 from pathlib import Path
 
+import streamlit as st
+
+# Import from backend modules
 sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 
 from parsers.pdf_parser import PDFParser, parse_pdf
 from parsers.docx_parser import DOCXParser, parse_docx
-from matching.similarity import rank_jobs, format_score, get_embedding_dimension
+from matching.pipeline import analyze, split_job_blocks, EmptyDocumentError
+from matching.similarity import get_sentence_embedding_dimension
+from matching.skill_extractor import get_default_extractor
 
 
 # ---------------------------------------------------------------------------
-# Sample data
+# Sample data (unchanged)
 # ---------------------------------------------------------------------------
 SAMPLE_JOBS = [
     {
@@ -147,6 +154,96 @@ def _parse_file(file_bytes: bytes, extension: str) -> str:
         raise ValueError(f"Unsupported file extension: {extension}")
 
 
+def _build_csv(results: list) -> bytes:
+    """Build CSV bytes from analysis results."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "rank",
+        "job_title",
+        "semantic_score",
+        "coverage",
+        "n_required",
+        "matched_skills",
+        "missing_skills",
+        "relevance_label",
+    ])
+    for a in results:
+        writer.writerow([
+            a.rank,
+            a.title,
+            f"{a.semantic_score:.4f}",
+            f"{a.coverage:.4f}" if a.coverage is not None else "",
+            a.n_required,
+            "; ".join(a.matched_skills),
+            "; ".join(a.missing_skills),
+            "",  # relevance_label (empty)
+        ])
+    return output.getvalue().encode("utf-8")
+
+
+def _render_results(results: list, csv_bytes: bytes) -> None:
+    """Render the results section (ranked list, expanders, download button)."""
+    st.subheader("🏆 Ranked Results")
+    st.caption(
+        "Cosine similarity. Compare ranks within this resume; "
+        "it is not a percentage."
+    )
+
+    for analysis in results:
+        score = analysis.semantic_score
+        rank = analysis.rank
+        title = analysis.title
+
+        st.markdown(
+            f"#{rank} {title}: Semantic score {score:.2f}"
+        )
+
+        # Skill coverage expander
+        with st.expander(
+            f"Required-skill coverage: "
+            f"{int(analysis.coverage * 100) if analysis.coverage is not None else 'N/A'}% "
+            f"({analysis.matched_skills.__len__() if analysis.coverage is not None else 0} of {analysis.n_required} recognised skills)"
+            if analysis.coverage is not None
+            else "No recognised skills in this job description (the matcher covers 100 technical skills), so coverage is not available."
+        ):
+            if analysis.coverage is not None:
+                st.markdown(
+                    f"**Required-skill coverage:** "
+                    f"{analysis.coverage:.0%} "
+                    f"({len(analysis.matched_skills)} of {analysis.n_required} recognised skills)"
+                )
+            else:
+                st.markdown(
+                    "No recognised skills in this job description "
+                    "(the matcher covers ~100 technical skills), "
+                    "so coverage is not available."
+                )
+
+            if analysis.matched_skills:
+                st.markdown("**Matched skills:** " + ", ".join(analysis.matched_skills))
+            else:
+                st.markdown("**Matched skills:** (none)")
+
+            if analysis.missing_skills:
+                st.markdown("**Missing skills:** " + ", ".join(analysis.missing_skills))
+            else:
+                st.markdown("**Missing skills:** (none)")
+
+            st.caption("Coverage is not a fit score.")
+
+    st.divider()
+
+    # CSV Download
+    st.download_button(
+        label="📥 Download results (CSV)",
+        data=csv_bytes,
+        file_name="job_analysis_results.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Streamlit UI
 # ---------------------------------------------------------------------------
@@ -160,129 +257,170 @@ def main() -> None:
     )
 
     st.title("🎯 AI-Based Job Application Prioritization System")
-    st.markdown("### Baseline: Semantic Similarity Matching")
+    st.markdown(
+        "### Two signals: Semantic similarity + Required-skill coverage "
+        "(~100 technical skills). Not a fit score; not for hiring decisions."
+    )
 
     # Show model info in sidebar
     with st.sidebar:
         st.header("Settings")
         st.markdown("**Model:** `all-MiniLM-L6-v2`")
-        st.markdown(f"**Embedding dim:** {get_embedding_dimension()}")
+        st.markdown(f"**Embedding dim:** {get_sentence_embedding_dimension()}")
         st.markdown("**Similarity:** Cosine")
         st.markdown("---")
-        st.markdown("⚠️ **This is a BASELINE.** Scores are semantic similarity only, NOT fit percentages or hiring probabilities.")
+        st.markdown(
+            "⚠️ **Two separate signals.** "
+            "Semantic score = cosine similarity (compare ranks within this resume). "
+            "Coverage = fraction of job's recognised skills in resume (~100 skills). "
+            "Neither is a fit percentage or hiring probability. "
+            "Not for hiring decisions."
+        )
 
-    # Upload / paste resume
+    # ============================================================
+    # Resume source: radio selects ONE source only
+    # ============================================================
     st.subheader("📄 Your Resume")
-    resume_text = st.text_area(
-        "Paste your resume text here, or upload a PDF/DOCX file:",
-        height=200,
-        placeholder="Paste resume text or upload a file...",
+
+    resume_source = st.radio(
+        "Resume source",
+        options=["Paste text", "Upload file", "Sample resume"],
+        horizontal=True,
+        help="Only the chosen source will be used.",
     )
 
-    uploaded_file = st.file_uploader(
-        "Or upload a resume file (PDF/DOCX)",
-        type=["pdf", "docx"],
-        help="Accepted formats: PDF, DOCX",
-    )
+    resume_text = ""
 
-    # Handle file upload
-    if uploaded_file is not None:
-        try:
-            file_bytes = uploaded_file.read()
-            extension = Path(uploaded_file.name).suffix.lower()
-            resume_text = _parse_file(file_bytes, extension)
-            st.success(f"✅ Extracted text from {uploaded_file.name}")
-        except Exception as e:
-            st.error(f"❌ Error reading file: {e}")
-            resume_text = ""
+    if resume_source == "Paste text":
+        resume_text = st.text_area(
+            "Paste your resume text here:",
+            height=200,
+            placeholder="Paste resume text...",
+        )
 
-    # Sample resume selection
-    st.markdown("**Or select a sample resume:**")
-    sample_resume_key = st.selectbox(
-        "Sample resumes",
-        options=["(none)"] + list(SAMPLE_RESUMES.keys()),
-        index=0,
-    )
-    if sample_resume_key != "(none)":
+    elif resume_source == "Upload file":
+        uploaded_file = st.file_uploader(
+            "Upload a resume file (PDF/DOCX)",
+            type=["pdf", "docx"],
+            help="Accepted formats: PDF, DOCX",
+        )
+
+        if uploaded_file is not None:
+            try:
+                file_bytes = uploaded_file.read()
+                extension = Path(uploaded_file.name).suffix.lower()
+                parsed_text = _parse_file(file_bytes, extension)
+
+                if not parsed_text or not parsed_text.strip():
+                    st.warning(
+                        "No text found. This PDF may be scanned or image-only. "
+                        "Please paste the text instead."
+                    )
+                    resume_text = ""
+                else:
+                    st.success(f"✅ Extracted text from {uploaded_file.name}")
+                    resume_text = parsed_text
+            except Exception as e:
+                st.error(f"❌ Error reading file: {e}")
+                resume_text = ""
+
+    elif resume_source == "Sample resume":
+        sample_resume_key = st.selectbox(
+            "Sample resumes",
+            options=list(SAMPLE_RESUMES.keys()),
+            index=0,
+        )
         resume_text = SAMPLE_RESUMES[sample_resume_key]
         st.info(f"Loaded sample resume: {sample_resume_key}")
 
     st.divider()
 
-    # Select job descriptions to match against
+    # ============================================================
+    # Job descriptions: radio between Sample and Paste own
+    # ============================================================
     st.subheader("💼 Job Descriptions to Compare")
-    job_options = {job["title"]: job for job in SAMPLE_JOBS}
-    selected_titles = st.multiselect(
-        "Select job descriptions to match against:",
-        options=[j["title"] for j in SAMPLE_JOBS],
-        default=[j["title"] for j in SAMPLE_JOBS],
-        help="Select all 5 jobs for baseline evaluation",
+
+    job_source = st.radio(
+        "Job source",
+        options=["Sample jobs", "Paste my own jobs"],
+        horizontal=True,
     )
 
-    selected_jobs = [job_options[t] for t in selected_titles]
+    jobs: list[dict] = []
 
+    if job_source == "Sample jobs":
+        selected_titles = st.multiselect(
+            "Select job descriptions to match against:",
+            options=[j["title"] for j in SAMPLE_JOBS],
+            default=[j["title"] for j in SAMPLE_JOBS],
+            help="Select all 5 jobs for baseline evaluation",
+        )
+        job_options = {job["title"]: job for job in SAMPLE_JOBS}
+        jobs = [job_options[t] for t in selected_titles]
+
+    else:  # Paste my own jobs
+        st.markdown(
+            "**Paste job descriptions below.** Separate jobs with a line containing only `---`. "
+            "The first non-empty line of each block is used as the title."
+        )
+        raw_jobs = st.text_area(
+            "Job descriptions",
+            height=250,
+            placeholder=(
+                "Title: Senior Python Engineer\n"
+                "Python, Django, PostgreSQL, AWS\n"
+                "---\n"
+                "Title: Data Scientist\n"
+                "Python, PyTorch, SQL, Statistics\n"
+            ),
+        )
+        if raw_jobs.strip():
+            jobs = split_job_blocks(raw_jobs)
+
+    # Validate at least 1 job
+    if not jobs:
+        st.info("Please select or paste at least one job description.")
+        st.stop()
+
+    st.divider()
+
+    # ============================================================
     # Run matching
-    if st.button("🚀 Run Semantic Matching", type="primary", use_container_width=True):
+    # ============================================================
+    run_clicked = st.button("🚀 Run Analysis", type="primary", use_container_width=True)
+
+    if run_clicked:
         if not resume_text or not resume_text.strip():
-            st.warning("⚠️ Please paste or upload a resume first.")
-            return
-
-        if not selected_jobs:
-            st.warning("⚠️ Please select at least one job description.")
-            return
-
-        job_texts = [job["description"] for job in selected_jobs]
+            st.warning("⚠️ Please provide a resume first.")
+            st.stop()
 
         try:
-            # Run ranking
-            ranked = rank_jobs(resume_text, job_texts, resume_title="Resume")
+            # Run analysis (semantic + skill matching)
+            results = analyze(resume_text, jobs)
+            csv_bytes = _build_csv(results)
 
-            # Display results
-            st.subheader("🏆 Ranked Results")
-            st.markdown(f"**Semantic Match Scores** (cosine similarity, range 0-1)")
-            st.markdown("---")
+            # Store in session state for persistence across reruns
+            st.session_state["results"] = {
+                "analyses": results,
+                "csv": csv_bytes,
+            }
 
-            for item in ranked:
-                score = item["semantic_match_score"]
-                score_str = format_score(score)
-                rank = item["rank"]
-                title = item["job_title"]
+        except EmptyDocumentError as e:
+            st.warning(str(e))
+            # Clear any previous results on error
+            st.session_state.pop("results", None)
+        except Exception:
+            st.error("Something went wrong while matching. Please try again.")
+            st.session_state.pop("results", None)
 
-                # Color code based on score
-                if score >= 0.7:
-                    color = "🟢"
-                    label = "High match"
-                elif score >= 0.5:
-                    color = "🟡"
-                    label = "Medium match"
-                else:
-                    color = "🔴"
-                    label = "Low match"
-
-                st.markdown(
-                    f"{color} **#{rank} — {title}** "
-                    f"(Semantic Match: {score_str}, {label})"
-                )
-                st.progress(min(score, 1.0))
-
-            st.divider()
-
-            # Show comparison table
-            st.subheader("📊 Detailed Results")
-            result_data = []
-            for item in ranked:
-                result_data.append({
-                    "Rank": item["rank"],
-                    "Job Title": item["job_title"],
-                    "Semantic Match Score": format_score(item["semantic_match_score"]),
-                    "Score (raw)": round(item["semantic_match_score"], 4),
-                })
-
-            st.table(result_data)
-
-        except Exception as e:
-            st.error(f"❌ Error during matching: {e}")
-            st.exception(e)
+    # ============================================================
+    # Render results from session state (persists across widget clicks)
+    # ============================================================
+    if "results" in st.session_state:
+        _render_results(
+            st.session_state["results"]["analyses"],
+            st.session_state["results"]["csv"],
+        )
 
     # Show job descriptions for reference
     with st.expander("📋 View Sample Job Descriptions"):
@@ -299,8 +437,9 @@ def main() -> None:
     # Footer
     st.divider()
     st.caption(
-        "AI-Based Job Application Prioritization System — Baseline Phase 0. "
-        "Semantic similarity only. Not for hiring decisions."
+        "AI-Based Job Application Prioritization System. "
+        "Two signals: semantic similarity + required-skill coverage (~100 technical skills). "
+        "Not for hiring decisions."
     )
 
 
