@@ -188,18 +188,20 @@ Either change the report or the code so they agree.
   P@12 from 0.283 to 0.334 and 0.333.
 - Fusion vs semantic is a 0.003 gap. One swap of two neighbouring results in one persona moves the mean by
   that much, so we call it a tie that comes with an explanation.
-- Hybrid 3-tier on the same pool: NDCG@10 {{HYBRID_NDCG10}}, P@12 {{HYBRID_P12}}. The best P@12 any ranker
-  can reach here is 0.467, because relevant postings are scarce.
+- Hybrid 3-tier on the same pool: NDCG@10 0.692, P@12 0.333. It ranks worse than fusion and buys
+  the explanation: a tier, a reason and a learning plan per job. The best P@12 here is 0.467.
 
 [VISUAL PROMPT] Grouped bar chart, hand-drawn, lower-left two thirds of the slide. Two groups, NDCG@10 and
 P@12, four bars each: TF-IDF (grey), Semantic (grey), Fusion (solid accent, the bar the eye should land on),
-Hybrid 3-tier (hatched outline until the number is in). Values printed on top of each bar in monospace.
+Hybrid 3-tier (outline only, so it reads as the trade-off bar). Values printed on top of each bar in monospace.
 A dashed line across the P@12 group at 0.467 labelled "ceiling on this pool". y-axis 0 to 1. A short margin
 note on the right: "+14.8% NDCG@10 over keywords".
 
 Speaker note: These are the published numbers. Flag it honestly: re-running the current code gives fusion
-0.749 NDCG@10 and 0.317 P@12, because we changed the fusion rule after the report numbers went out, and if
-the hybrid comes in below fusion we say that too.
+0.746 NDCG@10 and 0.317 P@12, because we changed the fusion rule after the report numbers went out and fixed
+the skill extractor since. The hybrid comes in at 0.692, below fusion. Most of the drop is the frontend
+persona (0.438), where one German posting lands in Tier 1 on this unfiltered pool and the one relevant React
+posting lists 24 skills. Full write-up in results/ranking_validation.md.
 
 ---
 
@@ -248,7 +250,7 @@ can act on, and the frontend case showed exact names matter. Learning the weight
 [VISUAL PROMPT] A hand-drawn pyramid pushed to the left half, three horizontal bands of equal height.
 Top band solid accent "Tier 1", middle band 40% accent tint "Tier 2", bottom band grey "Tier 3". To the right
 of each band, in a column, the rule in one short line and the count of postings that landed there in a real
-frontend-persona run: {{TIER_COUNTS_FRONTEND}} (read `stats["tier_counts"]`). Keep band heights equal even if
+frontend-persona run: Tier 1: 1, Tier 2: 2, Tier 3: 27 (its 30 pooled postings) (read `stats["tier_counts"]`). Keep band heights equal even if
 the counts are not pyramid-shaped; let the numbers tell the truth.
 
 Speaker note: The tiers answer the question a student actually has, "should I apply today, apply after a
@@ -364,10 +366,17 @@ We chose them. There is no outcome data to learn weights from, so we put the mos
 student can check and act on (skill overlap), and the frontend case backed that choice. Once applications
 and replies are tracked, the weights can be learned instead.
 
-**Q4. The report says fusion NDCG@10 is 0.743, but your code gives 0.749. Which is right?**
-Both, for different code. 0.743 and 0.333 are what we published. After that we changed the fusion rule, and
-re-running the current code on the same 150 labels gives 0.749 and 0.317. NDCG went up a little and P@12
-went down, so we did not swap the new numbers in quietly.
+**Q4. The report says fusion NDCG@10 is 0.743, but your code gives 0.746. Which is right?**
+Both, for different code. 0.743 and 0.333 are what we published. After that we changed the fusion rule
+(0.749 on re-run), then fixed a skill-extractor bug that read the French "C'est" as the C language, which
+gives 0.746 and 0.317 today. NDCG went up a little and P@12 went down, so we did not swap the new numbers in
+quietly.
+
+**Q4b. Your new hybrid ranks worse than fusion. Why ship it?**
+Because a ranking you cannot act on is only half the job. The hybrid scores 0.692 against fusion's 0.746,
+and we report that. In return every job gets a tier, the skills behind it and the cost of closing the gap.
+The validation also shows no label-3 posting fell into Tier 3. Learning the weights from real application
+outcomes is the next step, not hand-tuning them on these 150 labels.
 
 **Q5. Why Precision@12 and not @10?**
 [Team: VERIFY and write your real reason here. If there is none, say plainly that 12 is about the number of
