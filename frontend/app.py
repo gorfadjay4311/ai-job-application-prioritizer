@@ -129,7 +129,12 @@ def _human_date(iso_value: str) -> str:
         dt = datetime.fromisoformat(iso_value.replace("Z", "+00:00"))
     except (ValueError, AttributeError):
         return "an earlier fetch"
-    return f"{dt.day} {dt.strftime('%b %Y')}"
+    # Same local clock as feed_status_line, so the warning and the status
+    # line never show two different dates for one snapshot.
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone()
+    return f"{dt.day} {dt.strftime('%b %Y, %H:%M')}"
 
 
 def _snapshot_feed(reason: str | None = None) -> dict:
@@ -513,7 +518,7 @@ def render_hero(feed: dict) -> bool:
             '<p class="jp-h3">How it ranks</p>'
             '<ol class="jp-steps">'
             "<li>Pulls fresh listings from Arbeitnow and Remotive.</li>"
-            "<li>Keeps entry-level and junior roles that name real technical skills.</li>"
+            "<li>Drops staff, principal and manager roles, posts asking for 4+ years, and posts that name no technical skills.</li>"
             "<li>Scores each one on skills, meaning, experience and title, then sorts them into three tiers.</li>"
             "</ol>",
             unsafe_allow_html=True,
@@ -537,6 +542,9 @@ def render_hero(feed: dict) -> bool:
 
 
 def run_analysis(feed: dict) -> None:
+    # Drop the previous shortlist first, so a warning (empty or too-short
+    # resume) is never shown above results that belong to an older resume.
+    st.session_state.pop("shortlist", None)
     uploaded = st.session_state.get("resume_file")
     resume_text = ""
     if uploaded is not None:

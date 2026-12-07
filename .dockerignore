@@ -8,3 +8,5 @@ presentation
 notebooks
 experiments
 tests
+.venv
+.pytest_cache

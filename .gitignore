@@ -32,8 +32,9 @@ ENV/
 *.swp
 *.swo
 
-# Streamlit
-.streamlit/
+# Streamlit (ignore local files and secrets, but track the shared config)
+.streamlit/*
+!.streamlit/config.toml
 secrets.toml
 
 # Jupyter

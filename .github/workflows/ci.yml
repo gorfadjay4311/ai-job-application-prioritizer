@@ -22,7 +22,12 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-all-MiniLM-L6-v2
-      - run: python -m pytest tests -q
+      # Download the model before pytest. tests/test_app_ui.py runs first and
+      # sets HF_HUB_OFFLINE=1, so on a cold cache its full-ranking test would
+      # skip instead of running.
+      - name: Warm the embedding model
+        run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+      - run: python -m pytest tests -q -rs
 
   docker:
     runs-on: ubuntu-latest

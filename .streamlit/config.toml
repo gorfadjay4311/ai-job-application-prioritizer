@@ -1,0 +1,16 @@
+# Tracked Streamlit settings (the rest of .streamlit/ stays gitignored, so
+# secrets.toml is never committed). Colours match frontend/style.css.
+
+[browser]
+gatherUsageStats = false
+
+[server]
+headless = true
+
+[theme]
+base = "light"
+primaryColor = "#1F1F1D"
+backgroundColor = "#FBFAF7"
+secondaryBackgroundColor = "#F3F1EC"
+textColor = "#1F1F1D"
+font = "sans-serif"
