@@ -213,16 +213,34 @@ class TestDeduplicateJobs:
 
     def test_keeps_longest_description_in_near_duplicate(self) -> None:
         """In near-duplicate group, keep the job with longest description."""
-        # Make descriptions nearly identical for high similarity (>0.90)
-        # Short is a prefix of long
+        # Short is a prefix of long, and the extra text adds one new content term,
+        # so TF-IDF cosine similarity is ~0.956, clearly above the 0.90 threshold.
         base = "Python developer needed with Django Flask FastAPI PostgreSQL Redis AWS experience strong testing skills required build scalable web applications work talented team"
         short_desc = base
-        long_desc = base + " additional details about the role and company culture more information here"
-        
+        long_desc = base + " Apply now."
+
         job1 = _make_job("1", "a", "Python Dev", "CorpA", "Berlin", short_desc, "A")
         job2 = _make_job("2", "b", "Python Engineer", "CorpB", "Munich", long_desc, "B")
-        
+
         result = deduplicate_jobs([job1, job2])
-        
+
         assert len(result) == 1
         assert result[0].id == "2"  # job2 has longer description
+        assert "A" in result[0].attribution_text
+        assert "B" in result[0].attribution_text
+
+    def test_appended_paragraph_below_threshold_not_merged(self) -> None:
+        """A prefix plus a paragraph of new terms drops below 0.90 and stays separate.
+
+        This was the original fixture of the test above. Its similarity is ~0.80,
+        so the 0.90 threshold correctly keeps the two postings apart.
+        """
+        base = "Python developer needed with Django Flask FastAPI PostgreSQL Redis AWS experience strong testing skills required build scalable web applications work talented team"
+        long_desc = base + " additional details about the role and company culture more information here"
+
+        job1 = _make_job("1", "a", "Python Dev", "CorpA", "Berlin", base, "A")
+        job2 = _make_job("2", "b", "Python Engineer", "CorpB", "Munich", long_desc, "B")
+
+        result = deduplicate_jobs([job1, job2])
+
+        assert len(result) == 2
