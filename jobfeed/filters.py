@@ -5,30 +5,53 @@ from __future__ import annotations
 import html
 import re
 
-# Regex pattern for years of experience requirements
-# Matches "4 years", "4+ years", "10 years", "3-5 years", etc.
+# Regex pattern for years of experience requirements.
+# Matches "4 years", "4+ years", "10 years", "3-5 years" (via its upper bound), etc.
+# It does NOT match "4 year degree" / "4-year degree" (education, not experience)
+# or "15 years ago" / "15 years old" (company age), which used to drop
+# perfectly good junior postings.
 _YEARS_EXPERIENCE_PATTERN = re.compile(
-    r"\b(?:[4-9]|[1-9][0-9])\s*\+?\s*(?:years?|yrs?)\b",
-    re.IGNORECASE
+    r"\b(?:[4-9]|[1-9][0-9])\s*\+?\s*(?:years?|yrs?)\b"
+    r"(?!\s+(?:degree|program|programme|ago|old)\b)",
+    re.IGNORECASE,
 )
 
+# Title keywords are matched as whole words, so "intern" does not fire inside
+# "International", "head" inside "Headless", "vp" inside "VPN" or "staff"
+# inside "Staffing". The pooled evaluation is unaffected: it scores a fixed,
+# already-labelled job pool (data/pool_to_label.csv) and never calls this filter.
+_KEEP_TITLE = re.compile(
+    r"\b(?:intern|interns|internship|graduate|trainee|junior|entry|new grad)\b",
+    re.IGNORECASE,
+)
+_DROP_TITLE = re.compile(
+    r"\b(?:staff|principal|director|vp|head|chief|manager)\b",
+    re.IGNORECASE,
+)
+
+
 def is_early_career(title: str, description: str) -> bool:
-    title_lower = title.lower()
-    
+    """Return True when a posting looks reachable for an early-career candidate.
+
+    Order: explicit early-career title words keep the job; senior titles drop
+    it; a 4+ years experience requirement in the description drops it;
+    everything else (including "Senior" and "Lead") is kept.
+    """
+    title = title or ""
+    description = description or ""
+
     # 1. Keep if it's explicitly early career
-    keep_keywords = ["intern", "graduate", "trainee", "junior", "entry", "new grad"]
-    if any(k in title_lower for k in keep_keywords):
+    if _KEEP_TITLE.search(title):
         return True
-        
+
     # 2. Drop extreme seniority (VP, Director, Principal, Staff, Manager)
-    drop_keywords = ["staff", "principal", "director", "vp", "head", "chief", "manager"]
-    if any(k in title_lower for k in drop_keywords):
+    if _DROP_TITLE.search(title):
         return False
-        
+
     # 3. Drop if description requires strictly 4+ years
     if _YEARS_EXPERIENCE_PATTERN.search(description):
         return False
-        
+
     # 4. Keep "Senior" and "Lead" because they often mean 3+ years in tech
     return True
 

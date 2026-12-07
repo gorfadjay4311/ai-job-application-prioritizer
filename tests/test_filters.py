@@ -11,9 +11,8 @@ Rules for ``is_early_career`` since commit 5afd73d ("tune early-career filter"):
 4. Otherwise keep. "Senior", "Lead", "Architect" and generic titles are kept on
    purpose, because in tech those titles often mean about 3 years.
 
-Matching is plain substring matching on the lowercased title. A few cases where
-that misfires are documented below as xfail tests rather than fixed, because the
-published evaluation numbers were produced with this exact filter.
+Title keywords match as whole words (case-insensitive). A few cases where
+that used to misfire are covered by regression tests at the end of this file.
 """
 
 from __future__ import annotations
@@ -135,41 +134,34 @@ class TestIsEarlyCareerEdgeCases:
         assert is_early_career("Software Engineer", "Serving 100 years of tradition.") is True
 
 
-class TestIsEarlyCareerKnownIssues:
-    """Substring and regex false positives in the current filter.
+class TestIsEarlyCareerWordBoundaries:
+    """Regression tests for substring and regex false positives fixed on 2026-12-08.
 
-    These are documented, not fixed: changing the filter would change the
-    pooled evaluation results that were already published. Each test asserts
-    the behaviour a reader would expect, and is marked xfail until a decision
-    is made to change the filter and re-run the evaluation.
+    The filter used plain substring checks, so "International" counted as
+    "intern", "Headless" as "head", "VPN" as "vp" and "Staffing" as "staff",
+    and "4 year degree" / "15 years ago" counted as experience requirements.
+    The pooled evaluation scores a fixed labelled pool and never calls this
+    filter, so fixing it does not change any published metric.
     """
 
-    @pytest.mark.xfail(strict=True, reason="'head' substring matches 'Headless'; title dropped as senior")
     def test_headless_is_not_head_of(self) -> None:
         assert is_early_career("Headless CMS Developer", "") is True
 
-    @pytest.mark.xfail(strict=True, reason="'vp' substring matches 'VPN'; title dropped as senior")
     def test_vpn_is_not_vp(self) -> None:
         assert is_early_career("VPN Engineer", "") is True
 
-    @pytest.mark.xfail(strict=True, reason="'staff' substring matches 'Staffing'; title dropped as senior")
     def test_staffing_is_not_staff(self) -> None:
         assert is_early_career("Staffing Coordinator", "") is True
 
-    @pytest.mark.xfail(strict=True, reason="'intern' substring matches 'International'; 4+ year rule bypassed")
     def test_international_is_not_intern(self) -> None:
         assert is_early_career("International Sales Representative", "5+ years experience.") is False
 
-    @pytest.mark.xfail(strict=True, reason="years regex matches '4 year degree', not an experience requirement")
     def test_four_year_degree_is_not_experience(self) -> None:
         assert is_early_career("Software Engineer", "Requires a 4 year degree in CS.") is True
 
-    @pytest.mark.xfail(strict=True, reason="years regex matches company age ('15 years ago'), not an experience requirement")
     def test_company_age_is_not_experience(self) -> None:
         assert is_early_career("Software Engineer", "Founded 15 years ago, we build tools.") is True
 
-    @pytest.mark.xfail(strict=True, raises=TypeError,
-                       reason="regression in 5afd73d: description=None raises TypeError (old code used description or '')")
     def test_none_description_does_not_crash(self) -> None:
         assert is_early_career("Junior Dev", None) is True  # type: ignore[arg-type]
         assert is_early_career("Developer", None) is True  # type: ignore[arg-type]
