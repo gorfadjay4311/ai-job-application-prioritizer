@@ -12,6 +12,64 @@ from urllib.error import URLError, HTTPError
 from jobfeed.schema import JobPosting, make_id
 from jobfeed.sources.base import SourceAdapter
 
+COMPANY_NOT_LISTED = "Company not listed"
+
+# Arbeitnow sometimes sends a job title in company_name (checked 8 Dec 2026:
+# four Harmattan AI postings arrive with company_name "Signal Processing
+# Engineer (RF Processing & Analytics)", and the same text is in Arbeitnow's
+# own URL slug, so the source data is wrong, not this parser). A company name
+# that contains a role noun as a whole word ("Engineer", not "Engineering")
+# and no legal-entity suffix is treated as a role title.
+_ROLE_NOUN = re.compile(
+    r"\b(?:engineers?|developers?|programmers?|scientists?|analysts?|designers?|"
+    r"managers?|architects?|specialists?|consultants?|technicians?|interns?|"
+    r"internship|werkstudent\w*|praktikant\w*)\b|\((?:m/w/d|m/f/d|f/m/d|w/m/d|gn)\)",
+    re.IGNORECASE,
+)
+_LEGAL_SUFFIX = re.compile(
+    r"\b(?:gmbh|ag|se|kg|ug|inc|llc|ltd|limited|plc|bv|b\.v|sas|sarl|s\.a|sa|"
+    r"srl|oy|ab|as|aps|corp|corporation|co|group|gruppe)\b\.?",
+    re.IGNORECASE,
+)
+# "About Us Harmattan AI is a ..." at the start of the description.
+_ABOUT_COMPANY = re.compile(
+    r"^\s*About\s+(?:Us|the\s+Company)\s*:?\s+"
+    r"(?P<name>[A-Z0-9][\w&.'-]*(?:\s+[A-Z0-9][\w&.'-]*){0,3})\s+(?:is|are)\b"
+)
+
+
+def looks_like_role_title(company: str, title: str = "") -> bool:
+    """Return True when a company field reads like a job title.
+
+    True when it equals the job title, or names a role noun (engineer,
+    developer, manager, ...) and carries no legal-entity suffix (GmbH, Inc,
+    Ltd, ...). "Salland Engineering" and "Unique Engineering" are companies.
+    """
+    company = (company or "").strip()
+    if not company:
+        return False
+    if title and company.casefold() == title.strip().casefold():
+        return True
+    return bool(_ROLE_NOUN.search(company)) and not _LEGAL_SUFFIX.search(company)
+
+
+def clean_company_name(company: str, title: str, description_text: str) -> str:
+    """Return a usable company name for a posting.
+
+    The name is kept unless it looks like a role title. Then the employer
+    is read from an "About Us <Name> is ..." opening in the description, and
+    failing that the result is COMPANY_NOT_LISTED. The listing URL is no help
+    as a fallback: it is always on arbeitnow.com, and its slug repeats the
+    bad company field.
+    """
+    company = (company or "").strip()
+    if not looks_like_role_title(company, title):
+        return company
+    m = _ABOUT_COMPANY.match(description_text or "")
+    if m and not looks_like_role_title(m.group("name"), title):
+        return m.group("name")
+    return COMPANY_NOT_LISTED
+
 
 class ArbeitnowAdapter:
     """Adapter for Arbeitnow job board API."""
@@ -55,6 +113,7 @@ class ArbeitnowAdapter:
         country_hint = item.get("country", "")
         description_html = item.get("description", "")
         description_text = self._strip_html(description_html)
+        company = clean_company_name(company, title, description_text)
         url = item.get("url", "")
         apply_url = item.get("application_url", "")
         posted_at = item.get("created_at", "")

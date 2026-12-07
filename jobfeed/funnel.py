@@ -6,8 +6,12 @@ Stage order in run_funnel:
     2. Early-career filter    jobfeed.filters.is_early_career
        English-only filter    jobfeed.filters.is_probably_english (README
                               scope: non-English postings are not ranked)
+       Technical-role filter  jobfeed.filters.is_technical_role (sales,
+                              office, HR, marketing titles are not ranked)
     3. analyze()              chunked SBERT similarity + ontology skill match
-    4. Hard drop              jobs with no recognised skills (n_required == 0)
+    4. Hard drop              jobs with fewer than MIN_SPECIFIC_SKILLS (2)
+                              recognised skills outside GENERIC_SKILLS; this
+                              includes every job with n_required == 0
     5. Score                  hybrid score + tier per job (score_jobs)
     6. Sort                   tier ascending, then hybrid score descending
     7. Company cap            at most 2 jobs per company
@@ -37,7 +41,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.matching.pipeline import analyze
-from jobfeed.filters import is_early_career, is_probably_english
+from jobfeed.filters import is_early_career, is_probably_english, is_technical_role
 from jobfeed.schema import JobPosting
 from jobfeed.skills_meta import rank_missing_skills
 
@@ -55,6 +59,24 @@ TIER_LABELS: Dict[int, str] = {
 }
 
 COMPANY_CAP = 2
+
+# Thin-evidence guard for run_funnel (not score_jobs). Ontology skills that
+# almost every office job lists: a match that rests only on these says nothing
+# about a technical fit ("Remote Office Assistant" asking for Excel). The
+# ontology has no "tools" or "soft skills" category, so the set is named here.
+# Jira, Slack and Microsoft Office are not in the ontology, so they are never
+# recognised in the first place.
+GENERIC_SKILLS = frozenset({"Excel", "Git", "Agile"})
+
+# run_funnel drops a job with fewer than this many recognised skills outside
+# GENERIC_SKILLS: one named tool is not enough evidence to rank a job.
+MIN_SPECIFIC_SKILLS = 2
+
+
+def specific_skill_count(skills: Iterable[str]) -> int:
+    """Number of distinct recognised skills that are not in GENERIC_SKILLS."""
+    return len({s for s in skills if s not in GENERIC_SKILLS})
+
 
 # Tier 1 needs at least this many recognised skills in the job (see
 # classify_tier). With one or two skills, a 100% overlap is not evidence.
@@ -429,13 +451,14 @@ def run_funnel(
     recalled = _tfidf_recall(resume_text, jobs, stage4_cutoff)
 
     # 2. Early-career filter (and skip blank descriptions, which analyze rejects),
-    #    then the English-only filter. Not applied in score_jobs, which the
-    #    evaluation calls on the unfiltered pool.
+    #    then the English-only and technical-role filters. Not applied in
+    #    score_jobs, which the evaluation calls on the unfiltered pool.
     filtered = [
         j for j in recalled
         if (j.description_text or "").strip()
         and is_early_career(j.title, j.description_text)
         and is_probably_english(j.title, j.description_text)
+        and is_technical_role(j.title, j.description_text)
     ]
     stats["stage4_count"] = len(filtered)
     if not filtered:
@@ -454,8 +477,16 @@ def run_funnel(
 
     job_map = {job.id: job for job in filtered}
 
-    # 4. Hard drop: no recognised technical skills means no basis to rank.
-    scored = [s for s in scored if s["n_required"] > 0 and s["id"] in job_map]
+    # 4. Hard drop: too few recognised technical skills means no basis to
+    #    rank. Generic tools (GENERIC_SKILLS) do not count, so a job whose
+    #    only skills are Excel and Git is treated like n_required == 0.
+    scored = [
+        s for s in scored
+        if s["n_required"] > 0
+        and specific_skill_count(s["matched_skills"] + s["missing_skills"])
+        >= MIN_SPECIFIC_SKILLS
+        and s["id"] in job_map
+    ]
 
     # 6. Sort: tier ascending, hybrid score descending (stable for ties).
     scored.sort(key=lambda s: (s["tier"], -s["hybrid_score"]))
@@ -466,9 +497,12 @@ def run_funnel(
     for s in scored:
         job = job_map[s["id"]]
         company = job.company
-        if company_counts.get(company, 0) >= COMPANY_CAP:
+        # Case- and space-insensitive, so "Harmattan Ai" and "Harmattan AI "
+        # share one cap.
+        cap_key = (company or "").strip().casefold()
+        if company_counts.get(cap_key, 0) >= COMPANY_CAP:
             continue
-        company_counts[company] = company_counts.get(company, 0) + 1
+        company_counts[cap_key] = company_counts.get(cap_key, 0) + 1
 
         score = round(s["hybrid_score"], 4)
         final_list.append({

@@ -134,6 +134,46 @@ class TestIsEarlyCareerEdgeCases:
         assert is_early_career("Software Engineer", "Serving 100 years of tradition.") is True
 
 
+class TestYearsPatternWrittenAndQualified:
+    """Senior titles are kept, so the years pattern must catch 5+ years however
+    it is written (added 2026-12-08)."""
+
+    @pytest.mark.parametrize("description", [
+        "You have at least five years of experience with Python.",
+        "At least five years in backend development.",
+        "5 or more years of professional experience.",
+        "A minimum of 6 years building distributed systems.",
+        "Minimum of five (5) years of relevant experience.",
+        "Five (5) years of relevant experience required.",
+        "5 (five) years experience in embedded C.",
+        "Ten years of professional experience in finance IT.",
+        "min. seven years in a similar role.",
+        "Eight+ years of hands-on experience.",
+        "Over five years of experience with Kubernetes.",
+    ])
+    def test_senior_with_long_requirement_is_dropped(self, description: str) -> None:
+        assert is_early_career("Senior Software Engineer", description) is False
+
+    @pytest.mark.parametrize("description", [
+        "",
+        "At least three years of experience with Python.",
+        "two years of experience is a plus.",
+        "For ten years we have built tools for hospitals.",
+        "For more than ten years we have shipped software.",
+        "We were founded ten years ago.",
+        "A five year plan for the platform.",
+        "Our founders are five years old at heart.",
+        "Ten-year roadmap. Experience with React is a plus.",
+        "Requires a four year degree in CS.",
+    ])
+    def test_senior_without_long_requirement_is_kept(self, description: str) -> None:
+        assert is_early_career("Senior Software Engineer", description) is True
+
+    def test_lead_title_follows_same_rule(self) -> None:
+        assert is_early_career("Lead Engineer", "at least five years of experience") is False
+        assert is_early_career("Lead Engineer", "2+ years of experience") is True
+
+
 class TestIsEarlyCareerWordBoundaries:
     """Regression tests for substring and regex false positives fixed on 2026-12-08.
 

@@ -22,7 +22,8 @@ def test_empty_pool():
 def test_pool_smaller_than_k():
     jobs = [
         create_mock_job("1", "Python Dev", "Company A", "Need Python and SQL."),
-        create_mock_job("2", "Data Analyst", "Company B", "Need SQL and Excel.")
+        # Two non-generic skills (SQL, Tableau); Excel alone would not count.
+        create_mock_job("2", "Data Analyst", "Company B", "Need SQL, Tableau and Excel.")
     ]
     final, stats = run_funnel("Python and SQL expert", jobs, k=10)
     assert len(final) == 2

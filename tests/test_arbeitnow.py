@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-from jobfeed.sources.arbeitnow import ArbeitnowAdapter
+import pytest
+
+from jobfeed.sources.arbeitnow import (
+    COMPANY_NOT_LISTED,
+    ArbeitnowAdapter,
+    clean_company_name,
+    looks_like_role_title,
+)
 from jobfeed.schema import JobPosting
 
 
@@ -126,3 +133,57 @@ def test_arbeitnow_strip_html() -> None:
     assert adapter._strip_html("") == ""
     assert adapter._strip_html(None) == ""
     assert adapter._strip_html("<div><span>Nested</span></div>") == "Nested"
+
+# ---------------------------------------------------------------------------
+# Company field that is really a job title (seen live on 8 Dec 2026)
+# ---------------------------------------------------------------------------
+def _item(company: str, title: str = "Computer Vision Engineer", desc: str = "<p>Build things.</p>") -> dict:
+    return {
+        "slug": "cv-engineer-1", "company_name": company, "title": title,
+        "description": desc, "remote": False, "url": "https://www.arbeitnow.fr/jobs/x",
+        "tags": [], "job_types": [], "location": "Paris", "created_at": 1765152000,
+    }
+
+
+def test_role_title_company_recovered_from_about_us() -> None:
+    """Arbeitnow sends a job title in company_name; the employer is in the description."""
+    item = _item(
+        "Signal Processing Engineer (RF Processing & Analytics)",
+        desc="<p>About Us Harmattan AI is a next-generation defense prime.</p>",
+    )
+    job = ArbeitnowAdapter()._parse_job(item, "2026-12-08T00:00:00+00:00")
+    assert job.company == "Harmattan AI"
+
+
+def test_role_title_company_without_hint_falls_back() -> None:
+    item = _item("Signal Processing Engineer (RF Processing & Analytics)")
+    job = ArbeitnowAdapter()._parse_job(item, "2026-12-08T00:00:00+00:00")
+    assert job.company == COMPANY_NOT_LISTED == "Company not listed"
+
+
+def test_company_equal_to_title_falls_back() -> None:
+    assert clean_company_name("Data Wizard", "Data Wizard", "") == COMPANY_NOT_LISTED
+
+
+@pytest.mark.parametrize("company", [
+    "TechCorp GmbH", "Salland Engineering", "Unique Engineering",
+    "Quantum-Systems GmbH", "Fluence International, Inc.", "Mistral.ai",
+    "Developer Tools Ltd", "Engineering Partners AG", "",
+])
+def test_real_company_names_kept(company: str) -> None:
+    assert looks_like_role_title(company, "Software Engineer") is False
+    assert clean_company_name(company, "Software Engineer", "About Us Foo is x") == company
+
+
+@pytest.mark.parametrize("company", [
+    "Signal Processing Engineer (RF Processing & Analytics)",
+    "Senior Developer", "Data Analyst", "Werkstudent Marketing",
+    "Projektmanager (m/w/d)",
+])
+def test_role_like_company_names_flagged(company: str) -> None:
+    assert looks_like_role_title(company, "") is True
+
+
+def test_about_us_name_that_is_also_a_role_is_rejected() -> None:
+    desc = "About Us Senior Engineer is what we hire."
+    assert clean_company_name("Lead Engineer", "X", desc) == COMPANY_NOT_LISTED

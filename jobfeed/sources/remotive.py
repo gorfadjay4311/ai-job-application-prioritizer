@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
 from jobfeed.schema import JobPosting, make_id
+from jobfeed.sources.arbeitnow import clean_company_name
 from jobfeed.sources.base import SourceAdapter
 
 
@@ -55,6 +56,8 @@ class RemotiveAdapter:
         country_hint = ""  # Not provided by Remotive
         description_html = item.get("description", "")
         description_text = self._strip_html(description_html)
+        # Same guard as Arbeitnow: a role title in company_name is replaced.
+        company = clean_company_name(company, title, description_text)
         url = item.get("url", "")
         apply_url = url  # Remotive doesn't have separate apply URL
         posted_at = item.get("publication_date", "")

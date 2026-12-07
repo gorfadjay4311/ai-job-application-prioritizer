@@ -131,3 +131,19 @@ def test_remotive_strip_html() -> None:
     assert adapter._strip_html("") == ""
     assert adapter._strip_html(None) == ""
     assert adapter._strip_html("<div><span>Nested</span></div>") == "Nested"
+
+def test_remotive_role_title_company_is_cleaned() -> None:
+    """Remotive uses the same company-name guard as Arbeitnow."""
+    item = {
+        "id": 7, "title": "Backend Engineer", "company_name": "Senior Backend Engineer",
+        "candidate_required_location": "Worldwide",
+        "description": "<p>About Us Acme Robotics is hiring.</p>",
+        "url": "https://remotive.com/x", "publication_date": "2026-12-08",
+        "job_type": "full_time", "salary": "",
+    }
+    job = RemotiveAdapter()._parse_job(item, "2026-12-08T00:00:00+00:00")
+    assert job.company == "Acme Robotics"
+
+    item["company_name"] = "Acme Robotics Inc."
+    job = RemotiveAdapter()._parse_job(item, "2026-12-08T00:00:00+00:00")
+    assert job.company == "Acme Robotics Inc."
