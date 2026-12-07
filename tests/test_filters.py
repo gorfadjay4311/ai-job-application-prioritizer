@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import pytest
 
-from jobfeed.filters import is_early_career
+from jobfeed.filters import is_early_career, is_probably_english
 
 
 # Each tuple: (title, description, expected_result, description_of_case)
@@ -173,3 +173,82 @@ class TestIsEarlyCareerKnownIssues:
     def test_none_description_does_not_crash(self) -> None:
         assert is_early_career("Junior Dev", None) is True  # type: ignore[arg-type]
         assert is_early_career("Developer", None) is True  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# is_probably_english: stopword vote on the title + first 400 description chars
+# ---------------------------------------------------------------------------
+_GERMAN = (
+    "Remote Werkstudent:in AI, Automatisierung & Business Development (m/w/d)",
+    "Wir sind ein junges Team aus Berlin und suchen dich zur Unterstützung "
+    "unserer Automatisierungsprojekte. Du arbeitest eng mit dem Gründerteam "
+    "zusammen und bist für die Umsetzung von KI-Workflows verantwortlich.",
+)
+_FRENCH = (
+    "Formateur(trice) Paie",
+    "C'est ce qui rend le poste unique : tu accompagnes nos clients dans la "
+    "prise en main de la solution et tu animes des formations pour les "
+    "équipes RH. Nous sommes une équipe de 40 personnes à Paris.",
+)
+_FRENCH_HTML = (
+    "Support Engineer - Last Mile Delivery (f/m/d)",
+    "&lt;p&gt;Notre mission est de rendre le sport accessible au plus grand "
+    "nombre et de faire en sorte qu\u2019elle perdure. C\u2019est pourquoi nous "
+    "recrutons un ingénieur support pour notre équipe logistique.&lt;/p&gt;",
+)
+_SPANISH = (
+    "Mantén el contacto con AUTO1 Group",
+    "¿Te interesa trabajar con nosotros? Déjanos tus datos y te avisaremos "
+    "cuando tengamos una vacante que encaje con tu perfil. Somos una empresa "
+    "líder en Europa para la compra y venta de coches usados.",
+)
+_ENGLISH = (
+    "Junior Data Analyst",
+    "We are looking for a junior analyst to join our team in London. You will "
+    "build dashboards in Tableau, write SQL queries and work with the product "
+    "team to answer questions about our customers.",
+)
+_ENGLISH_ASKS_FOR_GERMAN = (
+    "Produktspezialist:in (German-speaking)",
+    "You know SaaS, you like helping people get it right, and you'd rather have "
+    "a real conversation than a hard sell. Do you speak German natively and "
+    "want to help organisations get the most from a world-class platform?",
+)
+
+
+class TestIsProbablyEnglish:
+
+    @pytest.mark.parametrize("title,description", [_GERMAN, _FRENCH, _FRENCH_HTML, _SPANISH],
+                             ids=["german", "french", "french-html-curly", "spanish"])
+    def test_non_english_postings_rejected(self, title: str, description: str) -> None:
+        assert is_probably_english(title, description) is False
+
+    def test_english_posting_kept(self) -> None:
+        assert is_probably_english(*_ENGLISH) is True
+
+    def test_english_text_with_german_title_kept(self) -> None:
+        """Language of the text decides, not the language the job asks for."""
+        assert is_probably_english(*_ENGLISH_ASKS_FOR_GERMAN) is True
+
+    def test_single_argument_form(self) -> None:
+        assert is_probably_english(" ".join(_SPANISH)) is False
+        assert is_probably_english(" ".join(_ENGLISH)) is True
+
+    @pytest.mark.parametrize("text", [
+        "",
+        "   ",
+        "Python",
+        "Développeur Python",          # too short to judge
+        "Python, SQL, Django, Docker.",
+        "12345 !!!",
+    ])
+    def test_short_or_empty_text_returns_true(self, text: str) -> None:
+        assert is_probably_english(text) is True
+
+    def test_none_inputs_return_true(self) -> None:
+        assert is_probably_english(None, None) is True  # type: ignore[arg-type]
+
+    def test_only_first_400_description_chars_are_judged(self) -> None:
+        english_head = _ENGLISH[1] + " " * (400 - len(_ENGLISH[1]))
+        assert is_probably_english("Analyst", english_head + _SPANISH[1] * 5) is True
+

@@ -4,6 +4,8 @@ Stage order in run_funnel:
 
     1. TF-IDF recall          keep the stage4_cutoff jobs closest to the resume
     2. Early-career filter    jobfeed.filters.is_early_career
+       English-only filter    jobfeed.filters.is_probably_english (README
+                              scope: non-English postings are not ranked)
     3. analyze()              chunked SBERT similarity + ontology skill match
     4. Hard drop              jobs with no recognised skills (n_required == 0)
     5. Score                  hybrid score + tier per job (score_jobs)
@@ -35,7 +37,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 from backend.matching.pipeline import analyze
-from jobfeed.filters import is_early_career
+from jobfeed.filters import is_early_career, is_probably_english
 from jobfeed.schema import JobPosting
 from jobfeed.skills_meta import rank_missing_skills
 
@@ -53,6 +55,10 @@ TIER_LABELS: Dict[int, str] = {
 }
 
 COMPANY_CAP = 2
+
+# Tier 1 needs at least this many recognised skills in the job (see
+# classify_tier). With one or two skills, a 100% overlap is not evidence.
+MIN_SKILLS_FOR_TIER1 = 3
 
 
 # ---------------------------------------------------------------------------
@@ -278,14 +284,28 @@ def hybrid_score(
     )
 
 
-def classify_tier(skill_overlap: float, experience_alignment: float) -> int:
+def classify_tier(
+    skill_overlap: float,
+    experience_alignment: float,
+    n_required: Optional[int] = None,
+) -> int:
     """Assign a priority tier from skill overlap and experience alignment.
 
     Rules are checked in this order, and the first match wins:
 
         Tier 1  skill_overlap > 0.70 and experience_alignment > 0.5
+                and (n_required is None or n_required >= MIN_SKILLS_FOR_TIER1)
         Tier 3  skill_overlap < 0.40
         Tier 2  everything else
+
+    Confidence guard (a deliberate deviation from the original spec, which
+    used overlap and experience only): a job whose description yields fewer
+    than MIN_SKILLS_FOR_TIER1 (3) recognised skills cannot be Tier 1, and is
+    capped at Tier 2. With one recognised skill, matching it gives 100%
+    overlap, so an office-assistant post that only mentions Excel would be a
+    "Top priority" for any analyst. This restores the earlier pipeline rule
+    "fewer than 3 recognised skills, do not trust coverage". n_required is
+    optional so two-argument calls keep the original behaviour.
 
     The written spec overlaps (overlap 0.30 with experience 0.5 could read as
     Tier 2 or Tier 3). Skills decide Tier 3 first: any job where the resume
@@ -296,7 +316,8 @@ def classify_tier(skill_overlap: float, experience_alignment: float) -> int:
     """
     overlap = _clip01(skill_overlap)
     exp = _clip01(experience_alignment)
-    if overlap > 0.70 and exp > 0.5:
+    enough_skills = n_required is None or n_required >= MIN_SKILLS_FOR_TIER1
+    if overlap > 0.70 and exp > 0.5 and enough_skills:
         return 1
     if overlap < 0.40:
         return 3
@@ -337,7 +358,7 @@ def score_jobs(resume_text: str, pipeline_jobs: List[dict]) -> List[dict]:
         required_years = extract_required_years(job["description"])
         exp = experience_alignment(resume_years, required_years)
         score = hybrid_score(overlap, semantic, exp, title_score)
-        tier = classify_tier(overlap, exp)
+        tier = classify_tier(overlap, exp, a.n_required)
         scored.append({
             "id": job["id"],
             "title": job.get("title", ""),
@@ -407,10 +428,14 @@ def run_funnel(
     # 1. TF-IDF recall
     recalled = _tfidf_recall(resume_text, jobs, stage4_cutoff)
 
-    # 2. Early-career filter (and skip blank descriptions, which analyze rejects)
+    # 2. Early-career filter (and skip blank descriptions, which analyze rejects),
+    #    then the English-only filter. Not applied in score_jobs, which the
+    #    evaluation calls on the unfiltered pool.
     filtered = [
         j for j in recalled
-        if (j.description_text or "").strip() and is_early_career(j.title, j.description_text)
+        if (j.description_text or "").strip()
+        and is_early_career(j.title, j.description_text)
+        and is_probably_english(j.title, j.description_text)
     ]
     stats["stage4_count"] = len(filtered)
     if not filtered:

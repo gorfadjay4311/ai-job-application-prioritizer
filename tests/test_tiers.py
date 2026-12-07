@@ -6,6 +6,7 @@ import pytest
 
 from experiments.generate_pool import SAMPLE_RESUMES
 from jobfeed.funnel import (
+    MIN_SKILLS_FOR_TIER1,
     TIER_LABELS,
     WEIGHTS,
     classify_tier,
@@ -55,6 +56,51 @@ def _job(id: str, title: str, company: str, desc: str) -> JobPosting:
 )
 def test_classify_tier(overlap, exp, tier):
     assert classify_tier(overlap, exp) == tier
+
+
+# --- Tier 1 confidence guard (n_required) ------------------------------------
+
+def test_min_skills_for_tier1_is_three():
+    assert MIN_SKILLS_FOR_TIER1 == 3
+
+
+@pytest.mark.parametrize(
+    "overlap,exp,n_required,tier",
+    [
+        (1.0, 1.0, 1, 2),     # "Remote Office Assistant": only Excel recognised
+        (1.0, 1.0, 2, 2),     # two skills, both matched: still not trusted
+        (1.0, 1.0, 3, 1),     # three skills is enough evidence
+        (0.75, 1.0, 4, 1),
+        (1.0, 1.0, 0, 2),     # zero skills never reaches Tier 1 (run_funnel drops it anyway)
+        (0.30, 1.0, 1, 3),    # the guard caps at Tier 2, it never lifts Tier 3
+        (0.90, 0.5, 5, 2),    # experience rule unchanged
+        (1.0, 1.0, None, 1),  # None keeps the two-argument behaviour
+    ],
+)
+def test_classify_tier_confidence_guard(overlap, exp, n_required, tier):
+    assert classify_tier(overlap, exp, n_required) == tier
+
+
+def test_classify_tier_two_argument_call_unchanged():
+    assert classify_tier(1.0, 1.0) == 1
+    assert classify_tier(1.0, 1.0, n_required=None) == 1
+
+
+def test_score_jobs_caps_thin_jobs_at_tier2():
+    """One recognised skill, fully matched, is Tier 2 rather than Top priority."""
+    pool = [
+        {"id": "thin", "title": "Remote Office Assistant",
+         "description": "Keep our office running. Daily reporting in Excel."},
+        {"id": "rich", "title": "Python Developer",
+         "description": "Python, SQL, Django and Docker."},
+    ]
+    resume = RESUME + "\nSkills: Excel"
+    by_id = {s["id"]: s for s in score_jobs(resume, pool)}
+    assert by_id["thin"]["n_required"] == 1
+    assert by_id["thin"]["skill_overlap"] == 1.0
+    assert by_id["thin"]["experience_alignment"] > 0.5  # would be Tier 1 without the guard
+    assert by_id["thin"]["tier"] == 2
+    assert by_id["rich"]["n_required"] >= MIN_SKILLS_FOR_TIER1
 
 
 def test_tier_labels():

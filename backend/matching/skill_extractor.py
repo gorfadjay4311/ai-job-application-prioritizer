@@ -12,7 +12,9 @@ Matching rules:
   ("machine learning", "machine-learning", "machine\\nlearning").
 - Word boundaries are enforced with custom lookarounds so that skills containing
   symbols ("C++", "C#", "Node.js", "CI/CD") work, and "Java" does not match
-  inside "JavaScript".
+  inside "JavaScript". Boundaries are Unicode-aware, so "C" does not match
+  inside "Cómo", and a single-letter alias followed by an apostrophe is a
+  French elision ("C'est"), not a skill.
 - When matches overlap, the longest match wins ("React Native" is not also
   reported as "React").
 - Each canonical skill is reported at most once.
@@ -34,10 +36,19 @@ DEFAULT_ONTOLOGY_PATH = (
 )
 
 # A skill must not be directly preceded or followed by these characters.
+# '\w' is Unicode-aware, so accented letters count as word characters too:
+# "C" must not match inside Spanish "Cómo" or French "Créations".
 # '+' and '#' on the right stop "C" matching inside "C++" / "C#";
 # '&' stops "R&D"-style tokens from producing single-letter matches.
-_LEFT_BOUNDARY = r"(?<![A-Za-z0-9_&])"
-_RIGHT_BOUNDARY = r"(?![A-Za-z0-9_+#&])"
+_LEFT_BOUNDARY = r"(?<![\w&])"
+_RIGHT_BOUNDARY = r"(?![\w+#&])"
+
+# Extra right-hand guard for single-letter case-sensitive aliases ("C").
+# A capital letter followed straight by an apostrophe is a French elision
+# ("C'est", "C’est" with a curly apostrophe), not the C language. Longer
+# aliases such as "Go" are left alone: "Go's" is a normal English possessive
+# and French/Spanish do not elide multi-letter words.
+_ELISION_GUARD = r"(?!['\u2019])"
 
 # Context exclusions for ambiguous case-sensitive aliases that are also common
 # English tokens. Each entry maps the exact alias to (before, after) regexes;
@@ -47,14 +58,16 @@ _CONTEXT_EXCLUSIONS: Dict[str, Tuple[Optional[re.Pattern[str]], Optional[re.Patt
     # "Go-to person", "Go-live", "Go-ahead": hyphenated compounds of the verb.
     "Go": (None, re.compile(r"\s*-")),
     # "Grade C", "Class C network", "Type: C", "Vitamin C": a letter label.
+    # "Washington D.C.": a place abbreviation.
+    # "C-suite", "C-level executives": business titles, not the language.
     "C": (
         re.compile(
-            r"\b(?:grade|class|type|vitamin|section|level|tier|category|"
+            r"(?:\b(?:grade|class|type|vitamin|section|level|tier|category|"
             r"option|appendix|figure|plan|part|group|phase|row|block|room)"
-            r"\s*[:\-]?\s*$",
+            r"\s*[:\-]?\s*|\bD\.)$",
             re.IGNORECASE,
         ),
-        None,
+        re.compile(r"\s*-\s*(?:suite|level)\b", re.IGNORECASE),
     ),
 }
 _CONTEXT_WINDOW = 20
@@ -193,7 +206,10 @@ class SkillExtractor:
                 if not body:
                     continue
                 flags = 0 if is_case_sensitive else re.IGNORECASE
-                regex = re.compile(_LEFT_BOUNDARY + body + _RIGHT_BOUNDARY, flags)
+                right = _RIGHT_BOUNDARY
+                if is_case_sensitive and len(surface) == 1:
+                    right += _ELISION_GUARD
+                regex = re.compile(_LEFT_BOUNDARY + body + right, flags)
                 exclusion = (
                     surface
                     if is_case_sensitive and surface in _CONTEXT_EXCLUSIONS

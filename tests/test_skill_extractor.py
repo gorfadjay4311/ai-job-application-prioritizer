@@ -234,3 +234,46 @@ class TestAmbiguousShortSkills:
         skills = extractor.extract("Grade C in art, but wrote drivers in C")
         assert skills == ["C"]
         assert len(extractor.find_matches("Grade C in art, but wrote drivers in C")) == 1
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: "C" inside French / Spanish text and business titles
+# ---------------------------------------------------------------------------
+class TestCInNonTechText:
+    """The standalone "C" alias must not fire on elisions, accents or C-suite."""
+
+    @pytest.mark.parametrize("text", [
+        "C'est ce qui rend le poste unique.",
+        "C’est un poste d'encadrement.",          # curly apostrophe
+        "Formateur(trice) Paie. C'est toi qui pilotes la formation.",
+        "<p>C’est bien plus qu'un stage !</p>",
+        "Cómo funciona el proceso de selección",       # accented letter after C
+        "ET Créations (mode, accessoires)",
+        "Reports up to CISO / C-suite level",
+        "Comfortable with C-level executives",
+        "Offices in Washington D.C., Raleigh and London",
+    ])
+    def test_c_not_detected(self, extractor: SkillExtractor, text: str) -> None:
+        assert "C" not in extractor.extract(text)
+
+    @pytest.mark.parametrize("text", [
+        "C, C++, Python",
+        "Strong background in C and embedded Linux",
+        "C/C++ developer",
+        "Experience with (C) and assembly",
+        "C programming on ARM microcontrollers",
+        "Languages: C",
+    ])
+    def test_c_still_detected(self, extractor: SkillExtractor, text: str) -> None:
+        assert "C" in extractor.extract(text)
+
+    def test_cpp_and_csharp_only_match_their_own_skill(self, extractor: SkillExtractor) -> None:
+        assert extractor.extract("C++ and C# required") == ["C++", "C#"]
+
+    def test_elision_does_not_hide_real_c_later(self, extractor: SkillExtractor) -> None:
+        text = "C'est un poste embarqué. Code written in C, C++ and Python."
+        assert extractor.extract(text) == ["C", "C++", "Python"]
+
+    def test_go_possessive_still_detected(self, extractor: SkillExtractor) -> None:
+        # The elision guard applies to single-letter aliases only.
+        assert "Go" in extractor.extract("Go's concurrency model and goroutines")
