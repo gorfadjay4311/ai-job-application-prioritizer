@@ -44,14 +44,14 @@ def test_company_cap():
 
 def test_fusion_ranking():
     jobs = [
-        # High semantic (context match) but zero skills
+        # High semantic (context match) but zero skills -> Should be HARD DROPPED
         create_mock_job("1", "Software Engineer", "A", "Build cool things with our amazing team."),
-        # Medium semantic, perfect skill coverage
+        # Perfect skill coverage -> Should be kept
         create_mock_job("2", "Python Developer", "B", "Must know Python, SQL, Django, and Docker."),
     ]
     # Resume has Python/SQL/Django/Docker
     final, stats = run_funnel("Python SQL Django Docker", jobs, k=10)
     
-    # Job 2 should rank higher because coverage is 100% (1.0) vs 0.0
-    assert len(final) == 2
+    # Job 1 should be dropped (n_required == 0). Only Job 2 should remain.
+    assert len(final) == 1
     assert final[0]["title"] == "Python Developer"

@@ -2,10 +2,11 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from jobfeed.schema import JobPosting
-from backend.matching.pipeline import analyze  # Use your existing pipeline
+from jobfeed.filters import is_early_career
+from backend.matching.pipeline import analyze
 
 def _percentile_rank(scores: list[float]) -> list[float]:
-    if not scores:
+    if len(scores) == 0:
         return []
     order = np.argsort(np.argsort(scores))
     return (order / (len(scores) - 1)).tolist() if len(scores) > 1 else [1.0]
@@ -28,50 +29,54 @@ def run_funnel(resume_text: str, jobs: list[JobPosting], k: int = 12, stage4_cut
     # Sort by TF-IDF and take top stage4_cutoff
     top_indices = np.argsort(tfidf_sims)[::-1][:stage4_cutoff]
     filtered_jobs = [jobs[i] for i in top_indices]
+    
+    # --- APPLY EARLY CAREER FILTER ---
+    filtered_jobs = [j for j in filtered_jobs if is_early_career(j.title, j.description_text)]
     stats["stage4_count"] = len(filtered_jobs)
 
-    # Stage 5: Expensive Precision (Use your existing pipeline)
-    # Convert JobPostings to the dicts pipeline.py expects
+    # Stage 5: Expensive Precision
     pipeline_jobs = [
         {"id": job.id, "title": job.title, "description": job.description_text} 
         for job in filtered_jobs
     ]
     
-    # Run the pipeline
     try:
         analyses = analyze(resume_text, pipeline_jobs, chunked=True)
     except Exception as e:
         print(f"Pipeline failed: {e}")
         return [], stats
 
-    # Create a mapping from job_id back to the original JobPosting for company cap
     job_map = {job.id: job for job in filtered_jobs}
 
-    # Build results
     results = []
     for a in analyses:
         original_job = job_map.get(a.job_id)
         if not original_job:
             continue
             
-        # Fusion: Percentile Ranks (we do this in a second)
+        # --- HARD DROP: If no technical skills are found, skip this job entirely! ---
+        if a.n_required == 0:
+            continue
+            
         results.append({
             "job": original_job,
             "semantic": a.semantic_score,
             "coverage": a.coverage if a.coverage is not None else 0.0,
+            "n_required": a.n_required, 
             "matched": a.matched_skills,
             "missing": a.missing_skills
         })
 
-    # Fusion
+    # Fusion (Percentile Ranks) - Only calculated on valid technical jobs now
     sems = [r["semantic"] for r in results]
     covs = [r["coverage"] for r in results]
     sem_ranks = _percentile_rank(sems)
     cov_ranks = _percentile_rank(covs)
 
     for i, r in enumerate(results):
-        if r["coverage"] == 0.0:
-            r["priority"] = sem_ranks[i]  # Fallback if no coverage
+        # BOTTLENECK FIX: If job has < 3 recognized skills, ignore coverage!
+        if r["n_required"] < 3 or r["coverage"] == 0.0:
+            r["priority"] = sem_ranks[i]  # Use semantic alone
         else:
             r["priority"] = (sem_ranks[i] + cov_ranks[i]) / 2.0
 
