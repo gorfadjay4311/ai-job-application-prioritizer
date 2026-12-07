@@ -42,7 +42,7 @@ def test_company_cap():
     google_count = sum(1 for j in final if j["company"] == "Google")
     assert google_count == 2
 
-def test_fusion_ranking():
+def test_hard_drop_zero_skill_jobs():
     jobs = [
         # High semantic (context match) but zero skills -> Should be HARD DROPPED
         create_mock_job("1", "Software Engineer", "A", "Build cool things with our amazing team."),
