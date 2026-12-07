@@ -1,160 +1,194 @@
-/* Job Application Prioritizer: editorial, flat, two typefaces.
-   Loaded once by frontend/app.py. If Google Fonts is unreachable the
-   fallbacks (Georgia, system-ui) take over and the layout stays the same. */
+/* Job Application Prioritizer: editorial, flat, two typefaces, one accent.
+   Loaded once by frontend/app.py. If Google Fonts is blocked (common on
+   college networks) the Windows fallbacks take over: Cambria/Georgia for
+   the serif, Segoe UI for the sans. The layout does not depend on either.
+   House rules: no gradients, no shadows, no glass, no emoji, no icons. */
 
-@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
 
 :root {
-  --serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
-  --sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --ink: #1F1F1D;
-  --ink-2: #4A4945;
-  --muted: #77756F;
-  --rule: #D9D7D0;
-  --paper: #FBFAF7;
-  --wash: #F3F1EC;
+  --serif: 'Source Serif 4', Cambria, Georgia, 'Times New Roman', serif;
+  --sans: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
 
-  --t1: #2F7D4F; --t1-bg: #EAF3EC; --t1-ink: #24613D;
-  --t2: #B8860B; --t2-bg: #FBF3DE; --t2-ink: #7A5A06;
-  --t3: #C2571A; --t3-bg: #FBEDE4; --t3-ink: #96410F;
+  --ink: #1A1A18;
+  --ink-2: #45443F;
+  --muted: #6B6962;      /* 5.2:1 on paper */
+  --rule: #D8D4CA;
+  --paper: #FAF8F3;
+  --wash: #F2EFE7;
+  --white: #FFFFFF;
+
+  /* The one accent: deep ink green. CTA, Tier 1, key numbers. */
+  --accent: #145A41;     /* 7.7:1 on paper */
+  --accent-hover: #0E4631;
+  --accent-wash: #E3EFE8;
+
+  --t1: #145A41; --t1-bg: #E3EFE8; --t1-ink: #145A41;
+  --t2: #A8690A; --t2-bg: #FAEFD5; --t2-ink: #7A4F00;   /* chip text 6.2:1 */
+  --t3: #B0461C; --t3-bg: #F8E6DC; --t3-ink: #8F3612;   /* chip text 6.4:1 */
 }
 
 /* ---- Streamlit chrome we do not want on a demo ---------------------- */
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
-[data-testid="stAppDeployButton"], .stDeployButton,
-[data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] {
+[data-testid="stAppDeployButton"], .stDeployButton, [data-testid="stStatusWidget"],
+[data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"],
+[data-testid="stHeaderActionElements"] {
   display: none !important;
 }
-header[data-testid="stHeader"] { background: transparent; height: 0; }
+header[data-testid="stHeader"] { background: transparent; height: 0; min-height: 0; }
 
 /* ---- Canvas and type ------------------------------------------------- */
-.stApp { background: var(--paper); color: var(--ink); }
-.stApp, .stMarkdown, p, li, label, input, textarea, button, td, th, summary,
-[data-testid="stCaptionContainer"], [data-testid="stFileUploaderDropzone"] {
+html, body, .stApp { background: var(--paper); color: var(--ink); }
+.stApp { overflow-x: hidden; }
+.stApp, .stMarkdown, p, li, label, input, textarea, button, td, th, summary, a,
+[data-testid="stCaptionContainer"], [data-testid="stFileUploaderDropzone"],
+[data-testid="stWidgetLabel"], [data-baseweb="select"] {
   font-family: var(--sans);
 }
-.block-container {
-  max-width: 1120px;
-  padding-top: 3.5rem;
-  padding-bottom: 6rem;
+.block-container, [data-testid="stMainBlockContainer"] {
+  max-width: 1200px;
+  padding-top: 1.75rem !important;
+  padding-bottom: 3rem !important;
+  padding-left: 2.5rem !important;
+  padding-right: 2.5rem !important;
 }
-.stMarkdown p, .stMarkdown li { color: var(--ink-2); line-height: 1.6; }
+.stMarkdown p, .stMarkdown li { color: var(--ink-2); line-height: 1.6; font-size: 1rem; }
 
 h1, h2, h3, .jp-display {
   font-family: var(--serif) !important;
   color: var(--ink);
   text-align: left;
-  letter-spacing: -0.015em;
 }
 
 .stMarkdown p.jp-overline, .jp-overline {
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 0.9rem 0;
-}
-.jp-display {
-  font-size: 2.7rem;
-  line-height: 1.12;
+  font-size: 0.8rem;
   font-weight: 600;
-  margin: 0 0 0.9rem 0;
-  max-width: 17ch;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0.25rem 0 1rem 0;
+}
+.stMarkdown h1.jp-display, .jp-display {
+  font-size: clamp(2.6rem, 4.7vw, 4.6rem);
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin: 0 0 1.1rem 0;
+  padding: 0;
+  max-width: 14ch;
+  text-wrap: balance;
 }
 .stMarkdown p.jp-lede, .jp-lede {
-  font-size: 1.08rem;
+  font-size: 1.1rem;
   color: var(--ink-2);
-  max-width: 54ch;
+  max-width: 46ch;
   margin: 0;
   line-height: 1.55;
 }
-.jp-h2 {
-  font-family: var(--serif);
-  font-size: 1.6rem;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0 0 0.35rem 0;
-  letter-spacing: -0.01em;
-}
 .stMarkdown p.jp-h3, .jp-h3 {
   font-family: var(--sans);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
   margin: 0 0 0.6rem 0;
 }
-.stMarkdown p.jp-note, .jp-note { font-size: 0.86rem; color: var(--muted); margin: 0; line-height: 1.5; }
-.stMarkdown p.jp-feed, .jp-feed { font-size: 0.86rem; color: var(--muted); margin: 0; line-height: 1.5; text-align: left; }
-.jp-feed b { color: var(--ink-2); font-weight: 500; }
+.stMarkdown p.jp-note, .jp-note { font-size: 0.94rem; color: var(--muted); margin: 0; line-height: 1.5; }
 
-.jp-rule { border: 0; border-top: 0.5px solid var(--rule); margin: 2.75rem 0 2.25rem 0; }
-.jp-rule.tight { margin: 1.5rem 0 1.25rem 0; }
+.jp-rule { border: 0; border-top: 0.5px solid var(--rule); margin: 2.25rem 0 1.75rem 0; }
 
-/* Numbered "how it works" list in the hero aside */
-.jp-steps { list-style: none; padding: 0 !important; margin: 0 !important; counter-reset: s; }
-.stMarkdown .jp-steps li { margin: 0; font-size: 0.93rem; }
-.jp-steps li {
-  counter-increment: s;
-  position: relative;
-  padding: 0.7rem 0 0.7rem 2rem;
+/* ---- Live stats strip under the headline ----------------------------- */
+.jp-stats {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  column-gap: 2.5rem; row-gap: 0.75rem;
+  margin-top: 1.6rem; padding-top: 1rem;
   border-top: 0.5px solid var(--rule);
-  font-size: 0.93rem;
-  color: var(--ink-2);
-  line-height: 1.5;
 }
-.jp-steps li:last-child { border-bottom: 0.5px solid var(--rule); }
-.jp-steps li::before {
-  content: counter(s, decimal-leading-zero);
-  position: absolute; left: 0; top: 0.78rem;
-  font-size: 0.75rem; color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.jp-stat { display: flex; flex-direction: column; min-width: 0; }
+.jp-stat .n {
+  font-family: var(--serif);
+  font-size: 2.6rem; line-height: 1; font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.02em;
 }
+.jp-stat .n.plain { color: var(--ink); }
+.jp-stat .l { font-size: 0.94rem; color: var(--muted); margin-top: 0.35rem; white-space: nowrap; }
 
-/* ---- Inputs ------------------------------------------------------------ */
+/* ---- Input column ------------------------------------------------------ */
+.stMarkdown p.jp-h3.in { margin-bottom: 0.3rem; }
+[data-testid="stWidgetLabel"] p { font-size: 0.94rem !important; color: var(--ink-2) !important; font-weight: 500; }
 [data-testid="stFileUploaderDropzone"] {
-  background: #FFFFFF;
-  border: 0.5px dashed #BDBAB2;
+  background: var(--white);
+  border: 1px dashed #B9B5AB;
   border-radius: 6px;
+  padding: 0.6rem 0.85rem;
 }
+[data-testid="stFileUploaderDropzoneInstructions"] span,
+[data-testid="stFileUploaderDropzoneInstructions"] small { color: var(--ink-2); font-size: 0.9rem; }
+[data-testid="stFileUploaderDropzoneInstructions"] svg { display: none; }
+[data-testid="stFileUploaderDropzone"] button { white-space: nowrap; }
 .stTextArea textarea {
-  background: #FFFFFF;
-  border-radius: 6px;
-  font-size: 0.92rem;
-  line-height: 1.55;
+  background: var(--white);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--ink);
 }
+/* Streamlit 1.68 renders these with react-aria, older builds with baseweb.
+   Both sets of selectors are listed so a version bump does not break the look. */
+[data-testid="stTextAreaRootElement"], .stSelectbox [role="group"],
 [data-baseweb="textarea"], [data-baseweb="select"] > div {
   border-radius: 6px !important;
   box-shadow: none !important;
+  border: 1px solid #C9C5BB !important;
+  background: var(--white) !important;
 }
-[data-baseweb="select"] > div { background: #FFFFFF; }
+[data-testid="stTextAreaRootElement"]:focus-within, .stSelectbox [role="group"]:focus-within,
+[data-baseweb="textarea"]:focus-within, [data-baseweb="select"] > div:focus-within {
+  border-color: var(--accent) !important;
+}
+.stSelectbox [role="group"] { min-height: 2.6rem; }
+.stSelectbox [role="group"] * { font-size: 0.97rem; }
+[data-baseweb="popover"] ul, [data-baseweb="menu"], [role="listbox"] { background: var(--white) !important; }
+[role="listbox"] [role="option"] { font-family: var(--sans); color: var(--ink); font-size: 0.97rem; }
 
 /* ---- Buttons ----------------------------------------------------------- */
 .stButton button, .stDownloadButton button {
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: none !important;
   font-weight: 500;
 }
 .stButton button[kind="primary"], [data-testid="stBaseButton-primary"] {
-  background: var(--ink) !important;
-  border: 1px solid var(--ink) !important;
-  color: #FFFFFF !important;
-  padding: 0.7rem 1.6rem;
-  font-size: 1rem;
+  background: var(--accent) !important;
+  border: 1px solid var(--accent) !important;
+  color: var(--white) !important;
+  min-height: 3rem;
+  padding: 0.75rem 1.9rem;
+  width: 100%;
+}
+.stButton button[kind="primary"] p, [data-testid="stBaseButton-primary"] p {
+  font-size: 1.08rem !important; font-weight: 600; color: var(--white) !important; letter-spacing: 0.01em;
 }
 .stButton button[kind="primary"]:hover, [data-testid="stBaseButton-primary"]:hover {
-  background: #3A3935 !important;
-  border-color: #3A3935 !important;
+  background: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
 }
+.stButton button[kind="primary"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .stButton button[kind="primary"]:active { transform: scale(0.99); }
 .stDownloadButton button, [data-testid="stBaseButton-secondary"] {
-  background: transparent !important;
-  border: 0.5px solid #A9A69E !important;
+  background: var(--white) !important;
+  border: 1px solid #A9A59B !important;
   color: var(--ink) !important;
 }
+.stDownloadButton button:hover, [data-testid="stBaseButton-secondary"]:hover {
+  border-color: var(--accent) !important; color: var(--accent) !important;
+}
+.stColumn:has(.stDownloadButton) [data-testid="stVerticalBlock"] { align-items: flex-end; }
 
-/* ---- Expanders: flat, ruled ------------------------------------------- */
+/* ---- Alerts and expander: flat ---------------------------------------- */
+[data-testid="stAlert"] { border-radius: 6px; }
+[data-testid="stAlert"] p { font-size: 0.95rem; }
 [data-testid="stExpander"] details {
   border: 0;
   border-top: 0.5px solid var(--rule);
@@ -162,50 +196,135 @@ h1, h2, h3, .jp-display {
   border-radius: 0;
   background: transparent;
 }
-[data-testid="stExpander"] summary { padding-left: 0; padding-right: 0; }
-[data-testid="stExpander"] summary p { font-weight: 500; color: var(--ink); }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary:hover {
+  padding-left: 0; padding-right: 0; background: transparent !important; border-radius: 0;
+}
+[data-testid="stExpander"] summary:hover svg, [data-testid="stExpander"] summary:hover p { color: var(--accent); fill: var(--accent); }
+[data-testid="stExpander"] summary p { font-weight: 600; color: var(--ink); font-size: 1rem; }
 [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
+[data-testid="stExpanderDetails"] p, [data-testid="stExpanderDetails"] li { max-width: 78ch; }
 
-[data-testid="stAlert"] { border-radius: 6px; }
+/* ---- How it works: three numbered steps in one row -------------------- */
+.jp-steps {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 2rem;
+  list-style: none; padding: 0 !important; margin: 0 !important;
+}
+.stMarkdown .jp-steps li { margin: 0; }
+.jp-steps li {
+  border-top: 2px solid var(--ink);
+  padding: 0.8rem 0 0 0;
+  color: var(--ink-2);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.jp-steps .k {
+  display: block;
+  font-family: var(--serif); font-size: 1.6rem; font-weight: 600; line-height: 1;
+  color: var(--ink); margin-bottom: 0.5rem; font-variant-numeric: lining-nums;
+}
+.jp-how-note { margin-top: 1.1rem !important; }
 
-/* ---- Shortlist --------------------------------------------------------- */
-.jp-list { margin-top: 1.25rem; border-bottom: 0.5px solid var(--rule); }
+/* ---- Shortlist header: pipeline and tier bar --------------------------- */
+.stMarkdown h2.jp-h2, .jp-h2 {
+  font-family: var(--serif);
+  font-size: clamp(2rem, 3vw, 2.6rem);
+  line-height: 1.1;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 0.3rem 0;
+  padding: 0;
+  letter-spacing: -0.02em;
+}
+.stMarkdown p.jp-summary, .jp-summary { font-size: 1rem; color: var(--ink-2); margin: 0; }
+
+.jp-pipe {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  column-gap: 1.1rem; row-gap: 0.6rem;
+  margin: 1.4rem 0 0 0;
+}
+.jp-pipe .step { display: flex; align-items: baseline; gap: 0.5rem; }
+.jp-pipe .n {
+  font-family: var(--serif); font-size: 2.3rem; line-height: 1; font-weight: 600;
+  color: var(--ink); font-variant-numeric: tabular-nums lining-nums; letter-spacing: -0.02em;
+}
+.jp-pipe .step.last .n { color: var(--accent); }
+.jp-pipe .l { font-size: 0.98rem; color: var(--ink-2); white-space: nowrap; }
+.jp-pipe .arrow { font-size: 1.3rem; color: var(--muted); line-height: 1; padding-bottom: 0.3rem; }
+
+.jp-tierbar { margin-top: 1.4rem; }
+.jp-bar {
+  display: flex; width: 100%; height: 14px; gap: 2px;
+  background: transparent;
+}
+.jp-bar span { display: block; height: 100%; min-width: 6px; }
+.jp-bar .t1 { background: var(--t1); }
+.jp-bar .t2 { background: var(--t2); }
+.jp-bar .t3 { background: var(--t3); }
+.jp-legend {
+  display: flex; flex-wrap: wrap; column-gap: 1.6rem; row-gap: 0.35rem;
+  margin-top: 0.6rem; font-size: 0.95rem; color: var(--ink-2);
+}
+.jp-legend .item { display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap; }
+.jp-legend .sw { width: 0.7rem; height: 0.7rem; display: inline-block; }
+.jp-legend .sw.t1 { background: var(--t1); }
+.jp-legend .sw.t2 { background: var(--t2); }
+.jp-legend .sw.t3 { background: var(--t3); }
+.jp-legend b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- Shortlist table --------------------------------------------------- */
+.jp-list { margin-top: 1rem; border-bottom: 0.5px solid var(--rule); }
 .jp-grid {
   display: grid;
-  grid-template-columns: 2.2rem minmax(0, 4.2fr) minmax(0, 2.4fr) 8.2rem 6.2rem 5.6rem 1.4rem;
+  grid-template-columns: 2.4rem minmax(0, 4.4fr) minmax(0, 2.4fr) 7.6rem 5.6rem 5.4rem 1.2rem;
   column-gap: 1rem;
   align-items: center;
 }
 .jp-head {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
   padding: 0 0 0.6rem 0;
-  border-bottom: 0.5px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
 }
 .jp-head .num, .jp-row .num { text-align: right; }
 
-.jp-item { border-top: 0.5px solid var(--rule); }
+.jp-item { border-top: 0.5px solid var(--rule); position: relative; }
 .jp-item:first-of-type { border-top: 0; }
 .jp-item > summary { list-style: none; cursor: pointer; }
 .jp-item > summary::-webkit-details-marker { display: none; }
-.jp-row { padding: 0.95rem 0; font-size: 0.95rem; color: var(--ink); }
-.jp-item > summary:hover .jp-title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 0.5px; }
-.jp-item > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.jp-row { padding: 0.95rem 0; font-size: 1rem; color: var(--ink); }
+.jp-item > summary:hover .jp-title { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.jp-item > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.jp-rank { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.jp-title { font-weight: 500; overflow-wrap: anywhere; }
-.jp-company { color: var(--ink-2); overflow-wrap: anywhere; }
+.jp-rank { color: var(--muted); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.jp-title { font-weight: 500; overflow-wrap: anywhere; line-height: 1.35; }
+.jp-company { color: var(--ink-2); overflow-wrap: anywhere; line-height: 1.35; }
 .jp-row .num { font-variant-numeric: tabular-nums; }
-.jp-chev { color: var(--muted); font-size: 1rem; text-align: right; transition: transform 160ms ease; }
+.jp-chev { display: inline-block; justify-self: end; width: 1rem; height: 1rem; text-align: center; color: var(--muted); font-size: 1.15rem; line-height: 1; transition: transform 160ms ease; }
 .jp-item[open] .jp-chev { transform: rotate(90deg); }
+
+/* The #1 pick: a 2px accent rule on the left, a bigger title. No card. */
+.jp-item.top::before {
+  content: ""; position: absolute; left: -0.9rem; top: 0.7rem; width: 2px; height: 2.6rem;
+  background: var(--accent);
+}
+.jp-item.top .jp-row { padding: 1.15rem 0; }
+.jp-item.top .jp-title { font-family: var(--serif); font-size: 1.3rem; font-weight: 600; line-height: 1.2; }
+.jp-item.top .jp-rank { color: var(--accent); font-weight: 600; }
+.jp-pick {
+  display: block; margin-bottom: 0.2rem;
+  font-family: var(--sans); font-size: 0.74rem; font-weight: 600;
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent);
+}
 
 .jp-tier {
   display: inline-flex; align-items: center; gap: 0.45rem;
-  padding: 0.18rem 0.6rem 0.18rem 0.5rem;
+  padding: 0.2rem 0.6rem 0.2rem 0.5rem;
   border-radius: 4px;
-  font-size: 0.8rem; font-weight: 500;
+  font-size: 0.9rem; font-weight: 600;
   white-space: nowrap;
 }
 .jp-tier::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; }
@@ -221,29 +340,29 @@ h1, h2, h3, .jp-display {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   column-gap: 2.5rem;
-  padding: 0.4rem 0 1.6rem 3.2rem;
+  padding: 0.2rem 0 1.6rem 3.4rem;
 }
 .jp-why h4 {
-  font-family: var(--sans);
-  font-size: 0.72rem; font-weight: 600;
+  font-family: var(--sans) !important;
+  font-size: 0.78rem; font-weight: 600;
   letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--muted);
-  margin: 1rem 0 0.5rem 0;
+  margin: 1rem 0 0.5rem 0; padding: 0;
 }
-.jp-why p { font-size: 0.9rem; color: var(--ink-2); margin: 0; line-height: 1.55; }
+.stMarkdown .jp-why p, .jp-why p { font-size: 0.97rem; color: var(--ink-2); margin: 0; line-height: 1.55; }
 .jp-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .jp-tag {
-  font-size: 0.8rem; padding: 0.12rem 0.5rem;
-  border: 0.5px solid var(--rule); border-radius: 4px;
-  background: #FFFFFF; color: var(--ink-2);
+  font-size: 0.9rem; padding: 0.12rem 0.5rem;
+  border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--white); color: var(--ink-2);
 }
-.jp-tag.have { border-color: #B9D3C1; color: var(--t1-ink); }
-.jp-tag.miss { border-color: #E4C9B5; color: var(--t3-ink); }
+.jp-tag.have { border-color: #A9CDB8; color: var(--t1-ink); }
+.jp-tag.miss { border-color: #E2BFA9; color: var(--t3-ink); }
 
-.jp-mini { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.jp-mini { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
 .jp-mini th {
-  text-align: left; font-weight: 500; color: var(--muted);
-  font-size: 0.74rem; padding: 0 0.6rem 0.35rem 0;
+  text-align: left; font-weight: 600; color: var(--muted);
+  font-size: 0.78rem; padding: 0 0.6rem 0.35rem 0;
   border-bottom: 0.5px solid var(--rule);
 }
 .jp-mini td {
@@ -252,43 +371,96 @@ h1, h2, h3, .jp-display {
   font-variant-numeric: tabular-nums;
 }
 .jp-mini td:first-child { color: var(--ink); }
-.jp-verdict { font-weight: 500; }
+.jp-verdict { font-weight: 600; }
 .jp-verdict.quick { color: var(--t1-ink); }
 .jp-verdict.worth { color: var(--t2-ink); }
 .jp-verdict.skip { color: var(--muted); }
-.jp-est { color: var(--muted); font-size: 0.75rem; }
+.jp-est { color: var(--muted); font-size: 0.82rem; }
 
-.jp-scores { display: grid; grid-template-columns: 1fr auto; row-gap: 0.3rem; font-size: 0.88rem; }
+.jp-scores { display: grid; grid-template-columns: 1fr auto; row-gap: 0.35rem; font-size: 0.97rem; }
 .jp-scores span:nth-child(odd) { color: var(--ink-2); }
 .jp-scores span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
-.jp-scores .total { border-top: 0.5px solid var(--rule); padding-top: 0.35rem; font-weight: 600; }
+.jp-scores .total { border-top: 1px solid var(--ink); padding-top: 0.4rem; font-weight: 600; }
+.jp-scores span.total:nth-child(even) { color: var(--accent); }
 .jp-apply {
   display: inline-block; margin-top: 1.1rem;
-  font-size: 0.9rem; color: var(--ink) !important;
-  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 0.5px;
+  font-size: 0.97rem; font-weight: 600; color: var(--accent) !important;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
 }
 
-.stMarkdown p.jp-summary, .jp-summary { font-size: 0.9rem; color: var(--ink-2); margin: 0.25rem 0 0 0; }
-.jp-summary .k { color: var(--muted); }
-
-/* ---- Small screens ---------------------------------------------------- */
-@media (max-width: 760px) {
-  .jp-display { font-size: 2rem; }
-  .jp-grid { grid-template-columns: 1.6rem minmax(0, 1fr) 6.6rem 1rem; }
-  .jp-grid .c-company, .jp-grid .c-match, .jp-grid .c-missing { display: none; }
-  .jp-why { grid-template-columns: 1fr; padding-left: 0; }
+/* ---- Footer ------------------------------------------------------------ */
+.jp-foot {
+  margin-top: 2.5rem; padding-top: 1.1rem;
+  border-top: 1px solid var(--ink);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 2rem; row-gap: 0.6rem;
+  align-items: start;
+}
+.stMarkdown .jp-foot p, .jp-foot p { font-size: 0.94rem; color: var(--ink-2); margin: 0; line-height: 1.55; max-width: 80ch; }
+.jp-foot a {
+  font-size: 0.94rem; font-weight: 600; color: var(--accent) !important; white-space: nowrap;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
 }
 
-/* Streamlit adds a "link to heading" anchor to h1/h2; not wanted here. */
-[data-testid="stHeaderActionElements"], .jp-display a, .jp-h2 a { display: none !important; }
-
-/* Beat Streamlit's own markdown heading and table rules. */
-.stMarkdown h2.jp-h2 { font-size: 1.75rem; padding: 0; line-height: 1.2; }
+/* Beat Streamlit's own markdown table rules. */
 .stMarkdown .jp-mini, .stMarkdown .jp-mini th, .stMarkdown .jp-mini td {
   border-left: 0; border-right: 0; border-top: 0; background: transparent;
 }
 .stMarkdown .jp-mini { margin: 0; }
 .stMarkdown .jp-mini th { border-bottom: 0.5px solid var(--rule); }
 .stMarkdown .jp-mini td { border-bottom: 0.5px solid var(--wash); }
-.jp-summary .grp { white-space: nowrap; margin-right: 0.9rem; }
-.stMarkdown .jp-why p.jp-est { font-size: 0.78rem; color: var(--muted); }
+.stMarkdown .jp-why p.jp-est { font-size: 0.82rem; color: var(--muted); }
+.jp-display a, .jp-h2 a { display: none !important; }
+
+/* ---- Medium screens: drop the low-value column ------------------------- */
+@media (max-width: 1100px) {
+  .jp-grid { grid-template-columns: 2.2rem minmax(0, 4fr) minmax(0, 2.2fr) 7.4rem 6.2rem 1.1rem; column-gap: 0.85rem; }
+  .jp-grid .c-missing { display: none; }
+}
+
+/* ---- Small screens ---------------------------------------------------- */
+@media (max-width: 760px) {
+  .block-container, [data-testid="stMainBlockContainer"] {
+    padding-left: 1.1rem !important; padding-right: 1.1rem !important; padding-top: 1.25rem !important;
+  }
+  .stMarkdown h1.jp-display, .jp-display { font-size: 2.5rem; max-width: none; }
+  .jp-stat .n { font-size: 2.1rem; }
+  .jp-stats { column-gap: 1.6rem; }
+  .jp-steps { grid-template-columns: 1fr; row-gap: 1rem; }
+  .jp-grid { grid-template-columns: 1.8rem minmax(0, 1fr) 5.4rem 0.9rem; column-gap: 0.6rem; }
+  .jp-grid .c-company, .jp-grid .c-match, .jp-grid .c-missing { display: none; }
+  .jp-item.top::before { left: -0.6rem; }
+  .jp-item.top .jp-title { font-size: 1.15rem; }
+  .jp-tier { font-size: 0.85rem; }
+  .jp-why { grid-template-columns: 1fr; padding-left: 0; }
+  .jp-pipe .n { font-size: 1.9rem; }
+  .jp-pipe .arrow { display: none; }
+  .jp-pipe { column-gap: 1.4rem; }
+  .jp-foot { grid-template-columns: 1fr; }
+  .stColumn:has(.stDownloadButton) [data-testid="stVerticalBlock"] { align-items: flex-start; }
+}
+
+/* Company under the title, only when the company column is hidden. */
+.jp-sub { display: none; }
+@media (max-width: 760px) {
+  .jp-sub { display: block; margin-top: 0.15rem; font-family: var(--sans); font-size: 0.9rem; font-weight: 400; color: var(--muted); }
+}
+.nw { white-space: nowrap; }
+
+/* Dropdown menu: flat, ruled, no shadow (house rule). */
+[data-testid="stSelectboxVirtualDropdown"], [data-baseweb="popover"] > div {
+  box-shadow: none !important;
+  border: 1px solid #C9C5BB !important;
+  border-radius: 6px !important;
+  background: var(--white) !important;
+}
+.jp-head .sm { display: none; }
+@media (max-width: 760px) {
+  .jp-head .lg { display: none; }
+  .jp-head .sm { display: inline; }
+}
+@media (max-width: 760px) {
+  .jp-stats { margin-top: 1.1rem; padding-top: 0.8rem; }
+  .stMarkdown p.jp-lede, .jp-lede { font-size: 1rem; }
+  .stMarkdown p.jp-overline, .jp-overline { margin-bottom: 0.7rem; }
+}
+.jp-head > span { white-space: nowrap; }

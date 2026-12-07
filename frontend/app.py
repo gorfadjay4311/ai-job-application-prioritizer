@@ -192,28 +192,44 @@ def load_feed() -> dict:
     }
 
 
-def feed_status_line(feed: dict) -> str:
-    """One quiet line, for example: 412 live jobs from Arbeitnow + Remotive, fetched 14:02."""
+def feed_stats(feed: dict) -> dict:
+    """Numbers for the stats strip, read from the real feed object."""
     count = len(feed.get("jobs") or [])
-    if count == 0:
-        return "No jobs loaded right now."
     names = [_source_name(k) for k, n in (feed.get("per_source") or {}).items() if n]
-    sources = " + ".join(names) if names else "the job boards"
-    kind = "live jobs" if feed.get("source") == "live" else "saved jobs"
-    when = ""
+    when, when_label = "n/a", "last update"
     try:
         dt = datetime.fromisoformat(str(feed.get("fetched_at")).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         local = dt.astimezone()
-        today = datetime.now().astimezone().date()
-        stamp = local.strftime("%H:%M")
-        if local.date() != today:
-            stamp = f"{local.day} {local.strftime('%b')}, {stamp}"
-        when = f", fetched {stamp}"
+        if local.date() == datetime.now().astimezone().date():
+            when, when_label = local.strftime("%H:%M"), "updated today"
+        else:
+            when, when_label = f"{local.day} {local.strftime('%b')}", f"updated {local.strftime('%H:%M')}"
     except (TypeError, ValueError):
         pass
-    return f"<b>{count}</b> {kind} from {_esc(sources)}{_esc(when)}"
+    return {
+        "count": count,
+        "kind": "live jobs" if feed.get("source") == "live" else "saved jobs",
+        "sources": len(names),
+        "source_names": " and ".join(names) if names else "no source",
+        "when": when,
+        "when_label": when_label,
+    }
+
+
+def stats_strip_html(feed: dict) -> str:
+    """Big numerals under the headline, e.g. 181 live jobs / 2 sources / 14:02."""
+    s = feed_stats(feed)
+    sources_label = "source" if s["sources"] == 1 else "sources"
+    return (
+        '<div class="jp-stats" aria-label="Job feed status">'
+        f'<div class="jp-stat"><span class="n">{s["count"]}</span><span class="l">{_esc(s["kind"])}</span></div>'
+        f'<div class="jp-stat" title="{_esc(s["source_names"])}"><span class="n plain">{s["sources"]}</span>'
+        f'<span class="l">{sources_label}</span></div>'
+        f'<div class="jp-stat"><span class="n plain">{_esc(s["when"])}</span><span class="l">{_esc(s["when_label"])}</span></div>'
+        "</div>"
+    )
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -427,15 +443,17 @@ def shortlist_html(views: list[dict]) -> str:
     head = (
         '<div class="jp-grid jp-head">'
         '<span class="num">#</span><span>Job title</span><span class="c-company">Company</span>'
-        '<span>Priority tier</span><span class="num c-match">Skill match</span>'
-        '<span class="num c-missing">Missing skills</span><span></span></div>'
+        '<span><span class="lg">Priority tier</span><span class="sm">Tier</span></span><span class="num c-match">Skill match</span>'
+        '<span class="num c-missing">Missing</span><span></span></div>'
     )
     items = []
     for i, v in enumerate(views, 1):
+        pick = '<span class="jp-pick">Apply here first</span>' if i == 1 else ""
         row = (
             '<summary class="jp-grid jp-row" title="Why this job?">'
             f'<span class="num jp-rank">{i:02d}</span>'
-            f'<span class="jp-title">{_esc(v["title"])}</span>'
+            f'<span class="jp-title">{pick}{_esc(v["title"])}'
+            f'<span class="jp-sub">{_esc(v["company"])}</span></span>'
             f'<span class="jp-company c-company">{_esc(v["company"])}</span>'
             f"<span>{_tier_badge(v['tier'], v['tier_label'])}</span>"
             f'<span class="num c-match">{round(v["skill_overlap"] * 100)}%</span>'
@@ -443,7 +461,8 @@ def shortlist_html(views: list[dict]) -> str:
             '<span class="jp-chev" aria-hidden="true">&#8250;</span>'
             "</summary>"
         )
-        items.append(f'<details class="jp-item">{row}{_why_panel(v)}</details>')
+        cls = "jp-item top" if i == 1 else "jp-item"
+        items.append(f'<details class="{cls}">{row}{_why_panel(v)}</details>')
     return f'<div class="jp-list">{head}{"".join(items)}</div>'
 
 
@@ -482,63 +501,67 @@ def _read_upload(uploaded) -> tuple[str, str | None]:
 # ---------------------------------------------------------------------------
 # Page
 # ---------------------------------------------------------------------------
-def render_masthead(feed: dict) -> None:
-    left, right = st.columns([8, 4], vertical_alignment="bottom", gap="large")
+GITHUB_URL = "https://github.com/gorfadjay4311/ai-job-application-prioritizer"
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect width="64" height="64" rx="10" fill="#145A41"/>'
+    '<text x="32" y="47" text-anchor="middle" font-family="Georgia, serif" '
+    'font-size="44" font-weight="700" fill="#FFFFFF">J</text></svg>'
+)
+TIER_SHORT = {1: "Top priority", 2: "Learn a skill", 3: "Needs a few skills"}
+
+
+def render_top(feed: dict) -> None:
+    """Headline and live stats on the left, the resume input on the right."""
+    left, right = st.columns([11, 9], gap="large")
     with left:
         st.markdown(
-            '<p class="jp-overline">Job Application Prioritizer</p>'
+            '<p class="jp-overline">SVNIT Surat · B.Tech project</p>'
             '<h1 class="jp-display">Which jobs should you apply to first?</h1>'
             '<p class="jp-lede">Give it your resume. It reads today\'s listings, '
             "puts the best fits first, and tells you which missing skills "
-            "are worth learning.</p>",
+            "are worth learning.</p>"
+            f"{stats_strip_html(feed)}",
             unsafe_allow_html=True,
         )
+        if feed.get("warning"):
+            st.write("")
+            st.warning(str(feed["warning"]))
     with right:
-        st.markdown(f'<p class="jp-feed">{feed_status_line(feed)}</p>', unsafe_allow_html=True)
-    if feed.get("warning"):
-        st.write("")
-        st.warning(str(feed["warning"]))
-
-
-def render_hero(feed: dict) -> bool:
-    st.markdown('<hr class="jp-rule">', unsafe_allow_html=True)
-    left, right = st.columns([7, 5], gap="large")
-    with left:
-        st.markdown('<p class="jp-h3">Your resume</p>', unsafe_allow_html=True)
+        st.markdown('<p class="jp-h3 in">Your resume</p>', unsafe_allow_html=True)
         st.file_uploader("Upload a PDF or DOCX", type=["pdf", "docx"], key="resume_file")
         st.text_area(
             "Or paste the text",
             key="resume_text",
-            height=220,
+            height=130,
             placeholder="Paste your resume here. Plain text is fine.",
         )
-        clicked = st.button("Analyze My Fit", type="primary", key="analyze")
-    with right:
-        st.markdown(
-            '<p class="jp-h3">How it ranks</p>'
-            '<ol class="jp-steps">'
-            "<li>Pulls fresh listings from Arbeitnow and Remotive.</li>"
-            "<li>Drops staff, principal and manager roles, posts asking for 4+ years, and posts that name no technical skills.</li>"
-            "<li>Scores each one on skills, meaning, experience and title, then sorts them into three tiers.</li>"
-            "</ol>",
-            unsafe_allow_html=True,
-        )
-        st.write("")
-        st.markdown(
-            '<p class="jp-note">The scores rank jobs for this resume only. '
-            "They are not the odds of getting hired.</p>",
-            unsafe_allow_html=True,
-        )
-        st.write("")
         st.selectbox(
             "Try a sample resume",
             options=list(SAMPLE_RESUMES),
             index=None,
-            placeholder="Pick a persona",
+            placeholder="Pick a sample, then press Analyze",
             key="sample_choice",
             on_change=_use_sample,
         )
-    return clicked
+        if st.button("Analyze My Fit", type="primary", key="analyze"):
+            run_analysis(feed)
+
+
+def render_how_it_works() -> None:
+    st.markdown('<hr class="jp-rule">', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="jp-h3">How it works</p>'
+        '<ol class="jp-steps">'
+        '<li><span class="k">01</span>Pulls fresh listings from Arbeitnow and Remotive.</li>'
+        '<li><span class="k">02</span>Screens out senior-only, non-technical and <span class="nw">non-English</span> posts.</li>'
+        '<li><span class="k">03</span>Scores the rest on skills, meaning, experience and title, '
+        "then sorts them into three tiers.</li>"
+        "</ol>"
+        '<p class="jp-note jp-how-note">Scores rank jobs for one resume. '
+        "They are not the odds of getting hired.</p>",
+        unsafe_allow_html=True,
+    )
 
 
 def run_analysis(feed: dict) -> None:
@@ -591,6 +614,42 @@ def run_analysis(feed: dict) -> None:
     }
 
 
+def pipeline_html(stats: dict, pool: int, shortlisted: int) -> str:
+    """181 scanned -> 46 passed screening -> 12 shortlisted, from run_funnel's stats."""
+    raw = int(_num(stats.get("raw_count"), pool) or 0)
+    screened = _num(stats.get("stage4_count"), None)
+    final = int(_num(stats.get("final_count"), shortlisted) or 0)
+    steps = [(raw, "scanned", "")]
+    if screened is not None:
+        steps.append((int(screened), "passed screening", ""))
+    steps.append((final, "shortlisted", " last"))
+    parts = []
+    for i, (n, label, extra) in enumerate(steps):
+        if i:
+            parts.append('<span class="arrow" aria-hidden="true">&rarr;</span>')
+        parts.append(f'<span class="step{extra}"><span class="n">{n}</span><span class="l">{label}</span></span>')
+    return f'<div class="jp-pipe" aria-label="Ranking pipeline">{"".join(parts)}</div>'
+
+
+def tier_bar_html(views: list[dict]) -> str:
+    """One flat stacked bar of Tier 1/2/3 counts, plus a legend."""
+    counts = {t: sum(1 for v in views if v["tier"] == t) for t in (1, 2, 3)}
+    total = sum(counts.values()) or 1
+    segs = "".join(
+        f'<span class="t{t}" style="flex:{counts[t]} 1 0" title="Tier {t}: {counts[t]}"></span>'
+        for t in (1, 2, 3) if counts[t]
+    )
+    legend = "".join(
+        f'<span class="item"><span class="sw t{t}"></span>Tier {t}, {TIER_SHORT[t].lower()} <b>{counts[t]}</b></span>'
+        for t in (1, 2, 3)
+    )
+    label = ", ".join(f"Tier {t}: {counts[t]} of {total}" for t in (1, 2, 3))
+    return (
+        f'<div class="jp-tierbar"><div class="jp-bar" role="img" aria-label="{label}">{segs}</div>'
+        f'<div class="jp-legend">{legend}</div></div>'
+    )
+
+
 def render_shortlist(data: dict) -> None:
     views: list[dict] = data.get("views") or []
     stats: dict = data.get("stats") or {}
@@ -598,18 +657,11 @@ def render_shortlist(data: dict) -> None:
 
     left, right = st.columns([8, 4], vertical_alignment="bottom", gap="large")
     with left:
-        st.markdown('<h2 class="jp-h2">Your Shortlist</h2>', unsafe_allow_html=True)
-        pool = stats.get("raw_count", data.get("pool", 0))
-        if views:
-            counts = {t: sum(1 for v in views if v["tier"] == t) for t in (1, 2, 3)}
-            st.markdown(
-                f'<p class="jp-summary">{len(views)} jobs picked from {pool} listings '
-                f'for {_esc(data.get("origin", "your resume"))}. '
-                f'<br><span class="grp"><span class="k">Tier 1</span> {counts[1]}</span>'
-                f'<span class="grp"><span class="k">Tier 2</span> {counts[2]}</span>'
-                f'<span class="grp"><span class="k">Tier 3</span> {counts[3]}</span></p>',
-                unsafe_allow_html=True,
-            )
+        st.markdown(
+            '<h2 class="jp-h2">Your Shortlist</h2>'
+            f'<p class="jp-summary">Ranked for {_esc(data.get("origin", "your resume"))}.</p>',
+            unsafe_allow_html=True,
+        )
     with right:
         if views:
             st.download_button(
@@ -620,7 +672,10 @@ def render_shortlist(data: dict) -> None:
                 key="download_csv",
             )
 
+    st.markdown(pipeline_html(stats, data.get("pool", 0), len(views)), unsafe_allow_html=True)
+
     if not views:
+        st.write("")
         st.info(
             "None of today's listings were a clear match for this resume. "
             "A skills section that names specific tools (Python, React, SQL and so on) "
@@ -628,16 +683,16 @@ def render_shortlist(data: dict) -> None:
         )
         return
 
+    st.markdown(tier_bar_html(views), unsafe_allow_html=True)
     st.markdown(
-        '<p class="jp-note" style="margin-top:0.6rem">Scores rank these jobs for your resume. '
-        "They are not hiring probabilities. Click a row to see why it made the list.</p>",
+        '<p class="jp-note" style="margin-top:1.4rem">Click a row to see why it made the list.</p>',
         unsafe_allow_html=True,
     )
     st.markdown(shortlist_html(views), unsafe_allow_html=True)
 
 
 def render_about() -> None:
-    st.markdown('<hr class="jp-rule">', unsafe_allow_html=True)
+    st.write("")
     with st.expander("About this ranking"):
         st.markdown(
             "Each job gets one priority score:\n\n"
@@ -658,9 +713,20 @@ def render_about() -> None:
         )
 
 
+def render_footer() -> None:
+    st.markdown(
+        '<div class="jp-foot"><p>B.Tech project, Department of Electronics and Communication '
+        "Engineering, SVNIT Surat. Samarth Kala (U23EC132), Pradnya Pagare (U23EC039), "
+        "Princy Shekhaliya (U23EC067). Guide: Prof. PK Shah.</p>"
+        f'<a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">View source on GitHub</a></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def main() -> None:
     st.set_page_config(
-        page_title="Job Application Prioritizer",
+        page_title="Job Application Prioritizer | SVNIT",
+        page_icon=FAVICON_SVG,
         layout="wide",
         initial_sidebar_state="collapsed",
     )
@@ -674,12 +740,12 @@ def main() -> None:
         feed = {"jobs": [], "source": "empty", "fetched_at": "", "per_source": {},
                 "warning": "The job feed could not be loaded. Try again in a few minutes."}
 
-    render_masthead(feed)
-    if render_hero(feed):
-        run_analysis(feed)
+    render_top(feed)
     if st.session_state.get("shortlist"):
         render_shortlist(st.session_state["shortlist"])
+    render_how_it_works()
     render_about()
+    render_footer()
 
 
 if __name__ == "__main__":

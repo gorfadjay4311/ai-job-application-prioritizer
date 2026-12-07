@@ -8,9 +8,11 @@ gatherUsageStats = false
 headless = true
 
 [theme]
+# Forced light, so a Windows laptop in dark mode still gets the paper look
+# that frontend/style.css is written for.
 base = "light"
-primaryColor = "#1F1F1D"
-backgroundColor = "#FBFAF7"
-secondaryBackgroundColor = "#F3F1EC"
-textColor = "#1F1F1D"
+primaryColor = "#145A41"
+backgroundColor = "#FAF8F3"
+secondaryBackgroundColor = "#F2EFE7"
+textColor = "#1A1A18"
 font = "sans-serif"

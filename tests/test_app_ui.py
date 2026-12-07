@@ -66,7 +66,12 @@ def test_page_loads_without_errors():
     # No mode radios on the main view any more.
     assert len(at.radio) == 0
     assert at.selectbox(key="sample_choice").label == "Try a sample resume"
-    assert "Which jobs should you apply to first?" in _all_markdown(at)
+    md = _all_markdown(at)
+    assert "Which jobs should you apply to first?" in md
+    assert 'class="jp-stats"' in md
+    assert "non-English</span> posts." in md and "Screens out senior-only, non-technical and" in md
+    assert "Samarth Kala (U23EC132)" in md and "Guide: Prof. PK Shah." in md
+    assert "https://github.com/gorfadjay4311/ai-job-application-prioritizer" in md
 
 
 def test_empty_resume_shows_a_message_not_a_traceback():
@@ -101,6 +106,9 @@ def test_sample_resume_produces_a_shortlist():
         return
     assert "Tier " in md
     assert "Skill match" in md
+    assert 'class="jp-pipe"' in md and "passed screening" in md
+    assert 'class="jp-bar"' in md
+    assert 'class="jp-item top"' in md
     assert "Why this job?" in md
     assert any(b.label.startswith("Download shortlist") for b in at.get("download_button"))
 
@@ -149,3 +157,25 @@ def test_old_funnel_output_still_renders():
     assert "Effort estimate unavailable" in html
     assert "Tier " in html and "80%" in html
     assert b"tier" in app.build_csv(views)
+
+
+def test_stats_pipeline_and_tier_bar_helpers():
+    app = _load_app_module()
+    feed = {"jobs": [{}] * 181, "source": "live", "fetched_at": "2026-01-05T08:32:00+00:00",
+            "per_source": {"arbeitnow": 120, "remotive": 61}}
+    stats = app.feed_stats(feed)
+    assert stats["count"] == 181 and stats["sources"] == 2 and stats["kind"] == "live jobs"
+    strip = app.stats_strip_html(feed)
+    assert ">181<" in strip and ">2<" in strip and "sources" in strip
+
+    pipe = app.pipeline_html({"raw_count": 181, "stage4_count": 46, "final_count": 12}, 181, 12)
+    assert ">181<" in pipe and ">46<" in pipe and ">12<" in pipe
+    assert "scanned" in pipe and "passed screening" in pipe and "shortlisted" in pipe
+    # Missing stats keys fall back to the pool size and the shortlist length.
+    assert ">99<" in app.pipeline_html({}, 99, 3)
+
+    views = [{"tier": 1}, {"tier": 2}, {"tier": 2}, {"tier": 3}]
+    bar = app.tier_bar_html(views)
+    assert 'class="t1" style="flex:1 1 0"' in bar
+    assert 'class="t2" style="flex:2 1 0"' in bar
+    assert "Tier 3" in bar
