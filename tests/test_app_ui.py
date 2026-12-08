@@ -62,14 +62,19 @@ def _all_markdown(at: AppTest) -> str:
 def test_page_loads_without_errors():
     at = _fresh_app()
     assert not at.exception
-    assert [b.label for b in at.button] == ["Analyze My Fit"]
-    # No mode radios on the main view any more.
+    labels = [b.label for b in at.button]
+    assert labels[0] == "Analyze My Fit"
+    # Only the landing page: no wizard step buttons before a resume is in.
+    assert "Rank my jobs" not in labels and "Looks right, next" not in labels
     assert len(at.radio) == 0
-    assert at.selectbox(key="sample_choice").label == "Try a sample resume"
+    assert at.selectbox(key="sample_choice").label == "Or try a sample resume"
     md = _all_markdown(at)
     assert "Which jobs should you apply to first?" in md
-    assert 'class="jp-stats"' in md
-    assert "non-English</span> posts." in md and "Screens out senior-only, non-technical and" in md
+    assert "Four steps from resume to a plan" in md
+    assert "Explore remote job categories" in md
+    assert "Track every application" in md
+    # No borrowed logos or testimonials: the proof strip uses our own numbers.
+    assert "NDCG@10" in md
     assert "Samarth Kala (U23EC132)" in md and "Guide: Prof. PK Shah." in md
     assert "https://github.com/gorfadjay4311/ai-job-application-prioritizer" in md
 
@@ -97,20 +102,46 @@ def test_sample_resume_produces_a_shortlist():
     at.selectbox(key="sample_choice").select("Software developer").run()
     at.button(key="analyze").click().run()
     assert not at.exception, at.exception
+    assert "Is this you?" in _all_markdown(at)
+
+    at.button(key="wz_next1").click().run()
+    assert not at.exception, at.exception
+    assert "Where do you want to work?" in _all_markdown(at)
+
+    at.button(key="wz_next2").click().run()
+    assert not at.exception, at.exception
+    assert "Here is what we will rank" in _all_markdown(at)
+
+    at.button(key="rank").click().run()
+    assert not at.exception, at.exception
 
     md = _all_markdown(at)
     assert "Your Shortlist" in md
-    if '<div class="jp-list">' not in md:
-        # The funnel can legitimately return nothing; the UI must say so.
-        assert any("clear match" in i.value for i in at.info)
-        return
-    assert "Tier " in md
-    assert "Skill match" in md
-    assert 'class="jp-pipe"' in md and "passed screening" in md
-    assert 'class="jp-bar"' in md
-    assert 'class="jp-item top"' in md
-    assert "Why this job?" in md
+    assert "Ranked for you" in md and "Reading time saved" in md
+    assert "Your plan this week" in md
+    if '<div class="jp-list">' in md:
+        assert "Tier " in md and "passed screening" in md
+        assert 'class="jp-item top"' in md
     assert any(b.label.startswith("Download shortlist") for b in at.get("download_button"))
+
+    # Saving a job puts it in the tracker.
+    picks = at.multiselect(key="track_pick")
+    if picks.options:
+        picks.select(picks.options[0]).run()
+        at.button(key="track_add").click().run()
+        assert not at.exception, at.exception
+        assert len(at.session_state["tracker_base"]) == 1
+
+
+def test_back_from_step_two_keeps_the_profile():
+    at = _fresh_app()
+    at.selectbox(key="sample_choice").select("Data analyst").run()
+    at.button(key="analyze").click().run()
+    at.button(key="wz_next1").click().run()
+    at.button(key="wz_back2").click().run()
+    assert not at.exception, at.exception
+    assert "Is this you?" in _all_markdown(at)
+    assert at.session_state["step"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -179,3 +210,40 @@ def test_stats_pipeline_and_tier_bar_helpers():
     assert 'class="t1" style="flex:1 1 0"' in bar
     assert 'class="t2" style="flex:2 1 0"' in bar
     assert "Tier 3" in bar
+
+
+def test_tracker_metrics_and_csv_round_trip():
+    from datetime import date, timedelta
+
+    app = _load_app_module()
+    today = date(2026, 12, 8)
+    rows = [
+        {"Job": "A", "Company": "X", "Status": "Saved", "Follow up": today + timedelta(days=1)},
+        {"Job": "B", "Company": "Y", "Status": "Applied", "Applied on": today},
+        {"Job": "C", "Company": "Z", "Status": "Interview"},
+        {"Job": "D", "Company": "W", "Status": "Rejected"},
+        {"Job": "E", "Company": "V", "Status": "not a status"},
+    ]
+    m = app.tracker_metrics(rows, today=today)
+    assert m["tracked"] == 5
+    assert m["counts"]["Saved"] == 2  # unknown status counts as Saved
+    assert m["sent"] == 3
+    assert abs(m["reply_rate"] - 1 / 3) < 1e-9
+    assert m["due"] == 1
+    assert app.tracker_metrics([], today=today)["reply_rate"] is None
+
+    back = app.tracker_from_csv(app.tracker_csv(rows))
+    assert [r["Job"] for r in back] == ["A", "B", "C", "D", "E"]
+    assert back[1]["Applied on"] == today
+    assert back[4]["Status"] == "Saved"
+
+
+def test_apply_preferences_keeps_jobs_with_unknown_type_or_place():
+    app = _load_app_module()
+    jobs = [
+        {"id": "1", "employment_type": "Full-time", "location_text": "Remote, USA"},
+        {"id": "2", "employment_type": "Part-time", "location_text": "Germany"},
+        {"id": "3", "employment_type": "", "location_text": ""},
+    ]
+    assert {j["id"] for j in app.apply_preferences(jobs, "Any type", "Anywhere")} == {"1", "2", "3"}
+    assert {j["id"] for j in app.apply_preferences(jobs, "Full-time", "Anywhere")} == {"1", "3"}

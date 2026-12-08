@@ -145,6 +145,7 @@ class ArbeitnowAdapter:
             salary=salary,
             content_hash=content_hash,
             attribution_text=attribution_text,
+            category=", ".join(str(t) for t in (item.get("tags") or []) if t),
         )
 
     def fetch(self, max_items: int) -> list[JobPosting]:

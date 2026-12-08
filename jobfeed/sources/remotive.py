@@ -89,6 +89,7 @@ class RemotiveAdapter:
             salary=salary,
             content_hash=content_hash,
             attribution_text=attribution_text,
+            category=str(item.get("category") or ""),
         )
 
     def fetch(self, max_items: int) -> list[JobPosting]:

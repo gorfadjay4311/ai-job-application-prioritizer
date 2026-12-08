@@ -54,6 +54,7 @@ def _make_adapter(name: str, jobs: list[JobPosting] | None = None, delay: float 
 def _patch(monkeypatch, arbeitnow, remotive) -> None:
     monkeypatch.setattr(lf, "ArbeitnowAdapter", arbeitnow)
     monkeypatch.setattr(lf, "RemotiveAdapter", remotive)
+    monkeypatch.setattr(lf, "EXTRA_ADAPTERS", [])
 
 
 def _write_snapshot(path: Path, jobs: list[JobPosting]) -> Path:

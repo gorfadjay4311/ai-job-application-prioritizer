@@ -1,6 +1,6 @@
 """Live job fetching with a time budget and a snapshot fallback.
 
-fetch_live_jobs() pulls Arbeitnow and Remotive in parallel, merges and
+fetch_live_jobs() pulls Arbeitnow, Remotive and Jobicy in parallel, merges and
 deduplicates the results, and returns a LiveFeed. It never raises.
 
 Failure model: the source adapters swallow every error and return [], so a
@@ -36,11 +36,16 @@ from jobfeed.dedupe import deduplicate_jobs
 from jobfeed.schema import JobPosting
 from jobfeed.sources.arbeitnow import ArbeitnowAdapter
 from jobfeed.sources.remotive import RemotiveAdapter
+from jobfeed.sources.jobicy import JobicyAdapter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOT_PATH = REPO_ROOT / "data" / "live" / "snapshot_latest.json"
 
-_DISPLAY_NAMES = {"arbeitnow": "Arbeitnow", "remotive": "Remotive"}
+_DISPLAY_NAMES = {"arbeitnow": "Arbeitnow", "remotive": "Remotive", "jobicy": "Jobicy"}
+
+# Sources fetched after the two core boards. Jobicy adds sectors the core
+# boards rarely carry (sales, admin, support, healthcare). Tests set this to [].
+EXTRA_ADAPTERS: list[Any] = [JobicyAdapter]
 _JOB_FIELDS = {f.name: f.type for f in fields(JobPosting)}
 _BOOL_FIELDS = {"remote", "description_is_truncated"}
 
@@ -112,6 +117,7 @@ def _build_adapters(timeout: float) -> list[Any]:
         List of adapter instances.
     """
     adapters: list[Any] = [ArbeitnowAdapter(), RemotiveAdapter()]
+    adapters.extend(cls() for cls in EXTRA_ADAPTERS)
     for adapter in adapters:
         try:
             adapter._TIMEOUT_SECONDS = max(0.5, float(timeout))
@@ -275,7 +281,7 @@ def fetch_live_jobs(
     timeout: float = 5.0,
     snapshot_path: Path | str | None = None,
 ) -> LiveFeed:
-    """Fetch live jobs from Arbeitnow and Remotive within a time budget.
+    """Fetch live jobs from Arbeitnow, Remotive and Jobicy within a time budget.
 
     Both sources are fetched in parallel. Any source still running when the
     budget expires counts as failed; its thread is abandoned (the executor is
@@ -297,7 +303,7 @@ def fetch_live_jobs(
         results: dict[str, list[JobPosting]] = {}
         failed: list[str] = []
 
-        executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="live-fetch")
+        executor = ThreadPoolExecutor(max_workers=max(2, len(adapters)), thread_name_prefix="live-fetch")
         try:
             futures: dict[Future, str] = {
                 executor.submit(adapter.fetch, max_items_per_source): adapter.name
@@ -323,7 +329,7 @@ def fetch_live_jobs(
         per_source = {adapter.name: len(results.get(adapter.name, [])) for adapter in adapters}
 
         if not results:
-            return _fallback("Arbeitnow and Remotive returned no jobs or did not respond in time.", start, snap)
+            return _fallback("The job boards returned no jobs or did not respond in time.", start, snap)
 
         merged: list[JobPosting] = []
         for adapter in adapters:

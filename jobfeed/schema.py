@@ -10,6 +10,7 @@ class JobPosting:
     """A single job posting from any source.
 
     All fields are strings except remote (bool) and description_is_truncated (bool).
+    category is optional and defaults to "" so older snapshots still load.
     Dates are stored as ISO 8601 strings for simplicity and JSON compatibility.
     """
     id: str
@@ -29,6 +30,10 @@ class JobPosting:
     salary: str
     content_hash: str
     attribution_text: str
+    # Sector hint from the source (Remotive category, Arbeitnow tags, Jobicy
+    # industry). Empty when the source gives none. jobfeed.categories reads it
+    # together with the title; the ranking funnel never uses it.
+    category: str = ""
 
 
 def make_id(source: str, native_id: str) -> str:
